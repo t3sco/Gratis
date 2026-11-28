@@ -31,6 +31,10 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
+        new ChangelogRelease("0.1.3.0", "28 Nov 2026", "Now in the stable release", [
+            new(ChangeKind.Improved, [
+                "Gratis is now in the main plugin list, so you no longer need to turn on testing builds to get it. There are no other changes since 0.1.2.2."]),
+        ]),
         new ChangelogRelease("0.1.2.2", "16 Nov 2026", "Tester feedback: a steadier map, and a tidier toolbar", [
             new(ChangeKind.New, [
                 "Quick Setup now asks whether the arrow and view cone follow your character or your camera, like the vanilla map and minimap. {setting:ArrowPoints}",
