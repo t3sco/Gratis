@@ -19,9 +19,7 @@ public static class PlayerDrawing {
         var context = MapDrawContext.Current;
         var scale = context.GlobalScale;
         var party = family == MarkerIconFamily.Party;
-        var color = (party ? context.Config.AccentColor : family == MarkerIconFamily.Alliance
-            ? context.Config.PartyMarkerColor : Vector4.One)
-            * tint;
+        var color = MarkerColors.Player(context.Config, family, tint);
         var diameter = party ? 9f : family == MarkerIconFamily.Alliance ? 8f : 6f;
         radius = MathF.Max(2.5f * scale, radius * diameter / 14);
         list.AddCircleFilled(center, radius, ImGui.GetColorU32(color with { W = color.W * alpha }), 24);

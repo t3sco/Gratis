@@ -76,6 +76,7 @@ public sealed partial class SettingsLayout {
         ["Map/Edge pointers"] = (MapTab, Sub.Places),
         ["Map/Quest Log"] = (MapTab, Sub.QuestTools),
         ["Map/Journal replacement"] = (MapTab, Sub.QuestTools),
+        ["Map/Aethernet"] = (MapTab, Sub.Places),
         ["Map/Window"] = (ControlsTab, Sub.Window),
 
         ["Markers/Pins and notes"] = (MapTab, Sub.Markers),

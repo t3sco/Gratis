@@ -193,7 +193,8 @@ public unsafe partial class MapRenderer : Rendering.IMapRendererHost, IDisposabl
     private void DrawMapImage(IDalamudTextureWrap texture) =>
         frame.DrawMapImage(new Rendering.DrawTexture(texture.Handle, texture.Size));
 
-    private static Rendering.MapLayerPixels? BlendPixels(string vanillaBgPath, string vanillaFgPath) {
+    // Internal so the aethernet map pane blends a background layer exactly as the main map does.
+    internal static Rendering.MapLayerPixels? BlendPixels(string vanillaBgPath, string vanillaFgPath) {
         try {
             var bgFile = GetTexFile(vanillaBgPath);
             var fgFile = GetTexFile(vanillaFgPath);

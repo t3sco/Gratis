@@ -11,9 +11,10 @@ public sealed record PlaceAetheryteRow(uint Id, uint Map, uint Territory, string
     Vector2? World = null, string Aliases = "", uint AethernetNameId = 0);
 
 public static class PlaceIndexBuilder {
+    // Inverse of texture = (world + offset) * sizeFactor + 1024, the conversion the map itself uses.
     public static Vector2 MarkerWorld(Vector2 texture, float sizeFactor, Vector2 offset) =>
         (texture - new Vector2(1024))
-        / sizeFactor + offset;
+        / sizeFactor - offset;
 
     public static bool IsUnnamed(string name) => string.IsNullOrWhiteSpace(name) || name.Trim().All(c => c == '?');
 

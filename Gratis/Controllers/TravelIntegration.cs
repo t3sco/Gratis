@@ -1,7 +1,5 @@
 using System.Collections.Generic;
 using System.Linq;
-using Dalamud.IoC;
-using Dalamud.Plugin.Services;
 using Gratis.Data;
 using Gratis.Rendering;
 using Gratis.Compat.CommandManager;
@@ -22,40 +20,12 @@ internal sealed class TravelPlacesAdapter : ITravelPlaces {
 internal sealed class TravelIntegration {
     private static TravelIntegration? current;
     public static MapAssistance Assistance => (current ??= new()).Ui;
-    [PluginService] private IChatGui Chat { get; set; } = null!;
     public MapAssistance Ui { get; }
 
     private TravelIntegration() {
-        var pi = Service.PluginInterface;
-        pi.Inject(this);
-        var busy = pi.GetIpcSubscriber<bool>("Lifestream.IsBusy");
-        var active = pi.GetIpcSubscriber<uint>("Lifestream.GetActiveAetheryte");
-        var hop = pi.GetIpcSubscriber<uint, bool>("Lifestream.AethernetTeleportById");
-        var teleport = pi.GetIpcSubscriber<uint, byte, bool>("Lifestream.Teleport");
-        var abort = pi.GetIpcSubscriber<object>("Lifestream.Abort");
-        global::System.Version? seenVersion = null;
-        string? seenText = null;
-        var provider = new LifestreamTravelProvider(() => {
-            if (Service.ClientState.IsPvP || !busy.HasFunction || !hop.HasFunction || !teleport.HasFunction
-                || !abort.HasAction)
-                return null;
-            foreach (var plugin in pi.InstalledPlugins)
-                if (plugin.InternalName == "Lifestream" && plugin.IsLoaded) {
-                    // Polled every frame, so only format the version again when it changes.
-                    if (seenText == null || seenVersion != plugin.Version) {
-                        seenVersion = plugin.Version;
-                        seenText = plugin.Version.ToString();
-                    }
-                    return seenText;
-                }
-            return null;
-        },
-            () => !Service.ClientState.IsPvP && busy.InvokeFunc(),
-            () => Service.ClientState.IsPvP ? 0 : active.InvokeFunc(),
-            id => !Service.ClientState.IsPvP && hop.InvokeFunc(id),
-            (id, sub) => !Service.ClientState.IsPvP && teleport.InvokeFunc(id, sub),
-            () => { if (!Service.ClientState.IsPvP) abort.InvokeAction(); });
-        Ui = new MapAssistance(provider, new TravelPlacesAdapter(), GameTeleportService.CanTeleport, SystemConfig.Save,
+        MapAssistance? ui = null;
+        var provider = new GuidedTravelProvider(() => !Service.ClientState.IsPvP, () => ui?.ClearGuide());
+        Ui = ui = new MapAssistance(provider, new TravelPlacesAdapter(), GameTeleportService.CanTeleport, SystemConfig.Save,
             GameTeleportService.BlockedReason);
         Ui.PinLayer = new PinOverlay(new PinStore(() => System.SystemConfig, () => {
             SystemConfig.Save();
@@ -67,11 +37,6 @@ internal sealed class TravelIntegration {
             foreach (var key in Service.KeyState.GetValidVirtualKeys())
                 Service.KeyState[key] = false;
         };
-        System.CommandManager.RegisterCommand(new CommandHandler {
-            ActivationPath = "/travel",
-            Delegate = _ => Chat.Print($"[Gratis] Lifestream detected={provider.Available} version={provider.Version} "
-                + $"busy={provider.IsBusy} last action={provider.LastAction}"),
-        });
     }
 
 }

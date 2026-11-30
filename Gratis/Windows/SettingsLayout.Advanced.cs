@@ -28,7 +28,8 @@ public sealed partial class SettingsLayout {
             "CustomLenses", "LensTintsMap", "LensCycleKey", "PeekKey",
             // Markers
             "PinMaxPerMap", "PoiMarkerColor", "TransportMarkerColor", "ObjectiveMarkerColor", "LinkMarkerColor",
-            "ServiceMarkerColor", "PartyMarkerColor", "ScalePlayerCone", "PlayerInnerHighlight", "SoftConeLength",
+            "ServiceMarkerColor", "PartyMarkerColor", "OtherPlayerMarkerColor", "EnemyEngagedMarkerColor",
+            "EnemyIdleMarkerColor", "ScalePlayerCone", "PlayerInnerHighlight", "SoftConeLength",
             "SoftConeOpacity", "ConeSize", "PlayerConeColor", "PlayerConeOutlineColor", "ShowRadarInDuties",
             "RadarColor", "RadarOutlineColor", "AreaColor", "AreaOutlineColor", "QuestAreaColor", "QuestAreaOutlineColor",
             // Chrome & motion

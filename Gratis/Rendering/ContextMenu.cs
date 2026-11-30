@@ -65,6 +65,12 @@ public sealed partial class ContextMenu {
         ImGui.SetClipboardText(text);
         Notify("Copied " + text);
     }
+    // The game turns the text <flag> into a clickable map link (place name and coordinates) for whoever reads the
+    // message, using the sender's flag. The player pastes it and presses Enter; Gratis never sends chat.
+    public void CopyFlagLink() {
+        ImGui.SetClipboardText("<flag>");
+        Notify("Copied <flag>: paste in chat and press Enter");
+    }
     private string toast = "";
     private double toastUntil;
     public string Toast => toast;

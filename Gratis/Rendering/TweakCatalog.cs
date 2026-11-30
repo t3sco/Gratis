@@ -86,7 +86,7 @@ public static class TweakCatalog {
             configureGroup: "Travel");
         Add("travel-actions", "Travel", GratisIcons.Compass, "Travel actions",
             "Offer teleport buttons for quests and objectives.", "TravelActions", section: "Map",
-            configureGroup: "Travel", integration: "Uses the game's Teleport. Aethernet needs Lifestream.");
+            configureGroup: "Travel", integration: "Uses the game's Teleport. Aethernet destinations are guided: Gratis points you to the nearest aetheryte and what to choose there.");
         Add("fate-flag", "Travel", GratisIcons.Flag, "Flag FATE clicks",
             "Place a map flag when selecting a FATE in the list.", "SetFlagOnFateClick");
         Add("ghost", "Window", GratisIcons.EyeOff, "Click-through while moving",

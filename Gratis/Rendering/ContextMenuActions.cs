@@ -53,9 +53,13 @@ public sealed partial class ContextMenu {
                 Add("Remove flag", GratisIcons.Flag, actions.RemoveFlag);
             else if (actions != null)
                 Add("Set flag here", GratisIcons.Flag, () => actions.SetFlag(World));
-            Add("Copy name", GratisIcons.Copy,
-                () => Copy(marker.PrimaryText?.Invoke() ?? FlatMarkerDrawing.Label(marker)));
-            Add("Copy coordinates", GratisIcons.Copy, CopyCoordinates);
+            if (actions != null && marker.IsFlag)
+                Add("Copy flag link", GratisIcons.MessageSquare, CopyFlagLink);
+            else {
+                Add("Copy name", GratisIcons.Copy,
+                    () => Copy(marker.PrimaryText?.Invoke() ?? FlatMarkerDrawing.Label(marker)));
+                Add("Copy coordinates", GratisIcons.Copy, CopyCoordinates);
+            }
             var group = MarkerVisibility.Group(marker);
             void Mute() => MapDrawContext.Current.Visibility.Toggle(group);
             if (!MarkerVisibility.IsPriority(marker))
@@ -78,7 +82,10 @@ public sealed partial class ContextMenu {
                 Add("Add pin here", GratisIcons.MapPin, () => pins.Edit(host.Renderer.ViewedMapId, World));
             Add("Copy coordinates", GratisIcons.Copy, CopyCoordinates);
             if (actions != null)
-                Add("Copy map link text", GratisIcons.MessageSquare, () => Copy(actions.MapLink(World)));
+                Add("Flag here and copy link", GratisIcons.MessageSquare, () => {
+                    actions.SetFlag(World);
+                    CopyFlagLink();
+                });
             if (host.Config.TravelActions && MapDrawContext.Current.Assistance is { } assistance) {
                 Add("Show nearest aetheryte", GratisIcons.Compass, () => {
                     Spotlight();

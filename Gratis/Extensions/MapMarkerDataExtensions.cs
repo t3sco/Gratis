@@ -38,7 +38,8 @@ public static class MapMarkerDataExtensions {
         });
     }
 
-    private static unsafe string GetMarkerPrimaryText(MapMarkerData marker) {
+    // Internal so the aethernet map pane names a quest marker the way the main map does.
+    internal static unsafe string GetMarkerPrimaryText(MapMarkerData marker) {
         if (marker.TooltipString is null)
             return string.Empty;
         if (marker.TooltipString->StringPtr.Value is null)

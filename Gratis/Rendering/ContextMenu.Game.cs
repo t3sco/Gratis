@@ -15,6 +15,7 @@ internal sealed unsafe class GameContextMenuActions : IContextMenuActions {
     public GameContextMenuActions() {
         Service.PluginInterface.Inject(this);
         Controllers.CoordinateShareGame.Register();
+        PinFlag.Shared = PinFlagGame.Create();
         System.CommandManager.RegisterCommand(new CommandHandler {
             ActivationPath = "/context", Delegate = _ => {
                 var ui = MapDrawContext.Current.ContextMenu;

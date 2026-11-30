@@ -89,10 +89,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         InputActive |= PinLayer?.CapturesInput == true;
         places.Refresh();
         available = provider.Available;
-        if (available && !config.TravelActionsInitialized) {
-            config.TravelActions = config.TravelActionsInitialized = true;
-            save();
-        }
+        TickGuide();
     }
 
     public bool CanOffer(PlaceEntry place) => TravelReady && MapDrawContext.Current.Config.TravelActions
@@ -117,7 +114,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         var reason = UnavailableReason;
         if (reason.Length == 0)
             reason = global::Gratis.Rendering.UnavailableReason.Travel(places.Access(match).Attuned,
-                match.IsShard, available, places.Access(match).Cost);
+                match.IsShard, places.Access(match).Cost);
         transportTooltip.Show(match.Name, reason);
         return true;
     }
@@ -144,31 +141,14 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         if (!CanOffer(place))
             return Message = "Travel is unavailable now.";
         var unavailable = global::Gratis.Rendering.UnavailableReason.Travel(places.Access(place).Attuned,
-            place.IsShard, provider.Available, places.Access(place).Cost);
+            place.IsShard, places.Access(place).Cost);
         if (unavailable.Length > 0) return Message = unavailable;
-        if (!provider.Available && !place.IsShard) {
-            Message = places.Teleport(place, confirmed && pending?.Id == place.Id);
-            pending = Message.StartsWith("Confirm ", StringComparison.Ordinal) ? place : null;
-            pendingCost = places.Access(place).Cost ?? 0;
-            return Message;
-        }
-        var access = places.Access(place);
-        if (!place.IsShard && access.Cost == null)
-            return Message = "Teleport cost is unavailable.";
-        var cost = place.IsShard ? 0 : access.Cost!.Value;
-        if (cost >= Math.Max(0, MapDrawContext.Current.Config.TravelConfirmGil) && cost > 0
-            && (!confirmed || pending?.Id != place.Id || pendingCost != cost)) {
-            pending = place;
-            pendingCost = cost;
-            return Message = $"Confirm {cost:N0} gil to {place.Name}";
-        }
-        pending = null;
-        var destination = new TravelDestination(place.AetheryteId, place.Name, Route(place), access.Attuned,
-            place.IsShard, cost);
-        if (!provider.Travel(destination))
-            return Message = "Travel request was declined.";
-        DestinationName = place.Name;
-        return Message = "Travel requested.";
+        if (place.IsShard)
+            return RequestGuide(place, confirmed);
+        Message = places.Teleport(place, confirmed && pending?.Id == place.Id);
+        pending = Message.StartsWith("Confirm ", StringComparison.Ordinal) ? place : null;
+        pendingCost = places.Access(place).Cost ?? 0;
+        return Message;
     }
 
     public static string Route(PlaceEntry place) => place.Subtitle + " > " + place.Name;
@@ -179,8 +159,8 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         OfferClickedObjective(host);
         DrawAetheryteChip(host);
         if (host.Config.TravelActions) {
-            if (available)
-                DrawProgress(host);
+            DrawGuide(host);
+            DrawGuidePanel(host);
             DrawTravelCard(host);
         }
         PinLayer?.Draw(host, this);

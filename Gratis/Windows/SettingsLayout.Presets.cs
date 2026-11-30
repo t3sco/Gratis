@@ -99,8 +99,17 @@ public sealed partial class SettingsLayout {
                 ImGui.SameLine(0, gap);
             ImGui.PushID(i);
             var clicked = SegmentedChip.Draw("##preset-choice", preset.ChoiceLabels[i], i == current,
-                new(ChipFaces.Compact, GratisTheme.WarmAccent, new Vector2(widths[i] * stretch, height), scale,
+                new(ChipFaces.Compact, preset.ChoiceColor(i), new Vector2(widths[i] * stretch, height), scale,
                     Tooltip: preset.ChoiceTips[i], LabelCache: controls.Labels[i]));
+            if (MarkerColors.IsCustomPath(preset.Id)) {
+                // A visible swatch at rest, without changing the shared hover/focus/pressed faces or text contrast.
+                var swatchMin = ImGui.GetItemRectMin();
+                var swatchMax = ImGui.GetItemRectMax();
+                ImGui.GetWindowDrawList().AddRectFilled(
+                    new(swatchMin.X + 6 * scale, swatchMax.Y - 4 * scale),
+                    new(swatchMax.X - 6 * scale, swatchMax.Y - 2 * scale),
+                    ImGui.GetColorU32(preset.ChoiceColor(i)));
+            }
 #if GRATIS_PREVIEW
             var min = ImGui.GetItemRectMin(); var max = ImGui.GetItemRectMax();
             TestPresetChips.Add((preset.Id, i, new(min.X, min.Y, max.X, max.Y)));

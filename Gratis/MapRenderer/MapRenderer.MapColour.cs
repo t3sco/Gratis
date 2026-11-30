@@ -8,6 +8,9 @@ namespace Gratis.MapRenderer;
 public unsafe partial class MapRenderer {
     private readonly MapColourTextureCache mapColours = new();
 
+    // The recolour cache, shared with the aethernet window's map pane so it wears the same map colour style.
+    internal MapColourTextureCache MapColours => mapColours;
+
     public string MemoryDiagnostics() {
         var info = GC.GetGCMemoryInfo();
         using var process = global::System.Diagnostics.Process.GetCurrentProcess();
@@ -18,13 +21,21 @@ public unsafe partial class MapRenderer {
     }
 
     private void DrawColouredMapImage(IDalamudTextureWrap original, string source, Func<MapColourPixels> load) {
-        var settings = System.SystemConfig.MapColour ??= new MapColourSettings();
-        var coloured = mapColours.Get(source, original.Handle, settings.Parameters, load, out var pending);
+        var coloured = ColourFor(mapColours, source, original, load, out var pending);
         if (!pending)
             DrawMapImage(coloured ?? original);
     }
 
-    private static MapColourPixels LoadMapPixels(string foregroundPath, string? backgroundPath = null) {
+    // The one place a map texture is put through the user's map colour style: the main map and the aethernet window's pane
+    // both ask here, with the same source key, texture and settings, so they get the same cache entry. Null with
+    // pending false means draw the original (no recolour set, or it failed); pending means draw nothing yet.
+    internal static IDalamudTextureWrap? ColourFor(MapColourTextureCache cache, string source, IDalamudTextureWrap original,
+        Func<MapColourPixels> load, out bool pending) {
+        var settings = System.SystemConfig.MapColour ??= new MapColourSettings();
+        return cache.Get(source, original.Handle, settings.Parameters, load, out pending);
+    }
+
+    internal static MapColourPixels LoadMapPixels(string foregroundPath, string? backgroundPath = null) {
         var foreground = GetTexFile(foregroundPath)
             ?? throw new InvalidOperationException($"Cannot load map {foregroundPath}");
         var fg = foreground.GetRgbaImageData();

@@ -86,7 +86,7 @@ public sealed class PvpMapPolicy {
         result.Append(IsPvP ? "omissions: ObjectTable/nearby/hostile/NPC/pet/distance sources and "
             + "radar=blocked before enumeration (population not sampled); non-team players=no "
             + "verified spotted feed; player hover/search/nearest/edge pointers=blocked; "
-            + "search spotlight=blocked; teleport/Lifestream=blocked; group=party/alliance "
+            + "search spotlight=blocked; teleport/travel plugin=blocked; group=party/alliance "
             + "only, no distance cutoff; native non-player markers=retained; live window=native map fallback"
             : "omissions: PvP policy inactive; ordinary style, icon settings and viewport/lens culling apply");
         return result.ToString();

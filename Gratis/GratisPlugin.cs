@@ -20,6 +20,9 @@ public sealed class GratisPlugin : IDalamudPlugin {
     private readonly Gratis.Classes.PerfCommand perfCommand;
     private readonly Gratis.Classes.UpdateWatcher updateWatcher;
     private readonly AddonJournalController journalController;
+    private readonly AethernetGame aethernetGame;
+    private readonly AethernetWindow aethernetWindow;
+    private long aethernetOpening = -1, aethernetGraceStart;
 
     public GratisPlugin(IDalamudPluginInterface pluginInterface) {
         pluginInterface.Create<Service>();
@@ -67,6 +70,14 @@ public sealed class GratisPlugin : IDalamudPlugin {
             ActivationPath = "/journal", Delegate = _ => journalController.Toggle(),
         });
 
+        // The game's own aethernet list is hidden only while the Gratis window is really on screen: the window must
+        // draw within a second of the list opening and keep drawing, and closing it brings the game's list back.
+        aethernetGame = new AethernetGame(() => System.SystemConfig.UseAethernetWindow, CanPresentAethernet,
+            () => System.MapWindow.PlacePalette.Entries);
+        aethernetWindow = new AethernetWindow(aethernetGame, aethernetGame);
+        aethernetWindow.Panel.Dismissed = aethernetGame.CloseNative;
+        System.WindowManager.AddWindow(aethernetWindow);
+
         Service.PluginInterface.UiBuilder.OpenMainUi += OpenMapWindow;
 
         System.CommandManager.RegisterCommand(new ToggleCommandHandler {
@@ -105,7 +116,28 @@ public sealed class GratisPlugin : IDalamudPlugin {
         }
     }
 
+    private bool CanPresentAethernet() {
+        if (aethernetOpening != aethernetGame.Opening) {
+            aethernetOpening = aethernetGame.Opening;
+            aethernetGraceStart = 0;
+        }
+        if (aethernetWindow.Panel.IsDismissed)
+            return false;
+        if (aethernetWindow.Showing) {
+            aethernetGraceStart = 0;
+            return true;
+        }
+        var now = global::System.Environment.TickCount64;
+        if (aethernetGraceStart == 0)
+            aethernetGraceStart = now;
+        return now - aethernetGraceStart < 1000;
+    }
+
     public void Dispose() {
+        Release("aethernet", () => {
+            aethernetGame.Dispose();
+            aethernetWindow.Release();
+        });
         Release("journal controller", () => {
             journalController.Dispose();
             System.JournalController = null;

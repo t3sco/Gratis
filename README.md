@@ -44,6 +44,16 @@ Open the map with `/gratis map` or your usual map key. The Quest Log button is a
 
 <img src="docs/images/icons.png" alt="Flag and instance-link markers with a hover card, in the Gratis icon set" width="100%">
 
+## Sharing a location
+
+1. Right-click your flag and choose **Copy flag link**, or right-click anywhere on the map and choose **Flag here and copy link**. You can also hover a pin and choose **Set flag here**, then type `<flag>` yourself.
+2. Paste into chat and press Enter. The game turns `<flag>` into a clickable map link, with the place name and coordinates, that puts the location on the map of anyone who clicks it.
+
+Gratis never sends chat for you, so the last step is always yours.
+
+- `/gratis link` prints a clickable link to the spot under your cursor (or to you) in your own chat and copies it as text.
+- **Copy share code** on a pin copies a code that other Gratis users can paste over the map to import it.
+
 ## Commands
 
 | Command | What it does |

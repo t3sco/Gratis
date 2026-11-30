@@ -112,7 +112,7 @@ public sealed partial class SettingsLayout {
         Group("Map", "Travel", Gratis);
         Add("TravelActions", "Travel actions",
             tip: "Offer teleports to the nearest aetheryte for quests and objectives, using the game's "
-                + "Teleport and, if installed, Lifestream for aethernet. Turns on when Lifestream is first found.");
+                + "Teleport. Aethernet destinations are guided: Gratis points you to the nearest aetheryte and what to choose there.");
         Add("TravelConfirmGil", "Confirm travel cost", 0, 10000, "%.0f gil");
         Add("AetheryteChips", "Nearest aetheryte buttons");
         Add("AetheryteAttunementStyle", "Style unattuned map markers",
@@ -161,6 +161,8 @@ public sealed partial class SettingsLayout {
         Add("QuestLogWidth", "Quest log panel width", 240, 440, "%.0f px");
         Group("Map", "Journal replacement", Gratis);
         Add("QuestLogReplaceJournal", "Use the Gratis Quest Log instead of the game's Journal");
+        Group("Map", "Aethernet", Gratis);
+        Add("UseAethernetWindow", "Use Gratis aethernet window");
         Group("Map", "Window");
         Add("WindowPresets", "Window presets",
             tip: "Save up to five named window sizes and positions. Pick one to apply it, "
@@ -247,7 +249,11 @@ public sealed partial class SettingsLayout {
         Add("ObjectiveMarkerColor", "Objectives");
         Add("LinkMarkerColor", "Map links and exits");
         Add("ServiceMarkerColor", "Shops and services");
-        Add("PartyMarkerColor", "Party and players");
+        Add("PartyMarkerColor", "Alliance colour");
+        Group("Markers", "Marker colours and size", Gratis);
+        Add("OtherPlayerMarkerColor", "Other players custom colour", tip: MarkerColors.PriorityTip);
+        Add("EnemyEngagedMarkerColor", "Engaged enemies custom colour", tip: MarkerColors.PriorityTip);
+        Add("EnemyIdleMarkerColor", "Idle enemies custom colour", tip: MarkerColors.PriorityTip);
         Group("Markers", "Player");
         Add("ShowPlayerIcon", "Player icon");
         Add("PlayerIconScale", "Player icon size", .1f, 4, "%.2fx", when: c => c.ShowPlayerIcon);

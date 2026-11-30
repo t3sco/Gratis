@@ -25,7 +25,7 @@ public partial class MapRenderer {
     private readonly HashSet<uint> enemyHunting = new();
     // Object table slots, never the wrapper objects: an enemy that despawns between scans must not be read through a
     // wrapper whose memory is gone, so every frame re-reads the slot and checks it still holds the same entity.
-    private readonly List<(int Index, uint EntityId)> enemyCandidates = new();
+    private readonly List<(int Index, uint EntityId, bool Engaged)> enemyCandidates = new();
     private double nextEnemyNeeds, nextEnemyScan;
     private uint enemyNeedsMap;
     private int enemyFrame = -1;
@@ -85,11 +85,11 @@ public partial class MapRenderer {
             foreach (var obj in Service.ObjectTable) {
                 if (++scanned > EnemyMarkers.ScanLimit || enemyCandidates.Count >= EnemyMarkers.MarkerLimit * 2) break;
                 if (obj is IBattleNpc found && IsEnemy(found, player.Position))
-                    enemyCandidates.Add((found.ObjectIndex, found.EntityId));
+                    enemyCandidates.Add((found.ObjectIndex, found.EntityId, found.TargetObject is not null));
             }
         }
         var nearest = 36f * context.GlobalScale * context.GlobalScale;
-        foreach (var (slot, entityId) in enemyCandidates) {
+        foreach (var (slot, entityId, engaged) in enemyCandidates) {
             if (enemies.Shown >= EnemyMarkers.MarkerLimit) break;
             if (slot < 0 || slot >= Service.ObjectTable.Length
                 || Service.ObjectTable[slot] is not IBattleNpc npc || npc.EntityId != entityId
@@ -98,7 +98,7 @@ public partial class MapRenderer {
                 + DrawHelpers.GetMapCenterOffsetVector()) * Scale;
             if (position.X < 0 || position.Y < 0 || position.X > 2048 * Scale || position.Y > 2048 * Scale) continue;
             var center = ImGui.GetWindowPos() + DrawPosition + position;
-            var extent = new Vector2(5 * context.GlobalScale);
+            var extent = new Vector2((context.Config.IsGratis && engaged ? 10 : 5) * context.GlobalScale);
             if (!ImGui.IsRectVisible(center - extent, center + extent) || !MapShape.Contains(center)
                 || !MapShape.ContainsSymbol(center, extent)) continue;
             var native = (GameObject*)npc.Address;
@@ -112,7 +112,7 @@ public partial class MapRenderer {
             questName ??= "";
             fateName ??= "";
             var hunting = enemyHunting.Contains(npc.NameId);
-            enemies.Draw(center, context.GlobalScale, context.Config.AccentColor, questName.Length > 0 || fateName.Length > 0 || hunting);
+            enemies.Draw(center, context.GlobalScale, context.Config.AccentColor, questName.Length > 0 || fateName.Length > 0 || hunting, engaged, context.Config);
             var distance = Vector2.DistanceSquared(center, ImGui.GetMousePos());
             if (distance < nearest) {
                 nearest = distance;

@@ -1,5 +1,6 @@
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using Gratis.Data;
 using Gratis.Rendering;
 
@@ -36,7 +37,18 @@ public static class SettingsPresets {
         ["LargeAreaTextOpacity"] = .3f, ["SmallAreaTextOpacity"] = 1f,
     };
 
+    private static SettingsPresetDefinition MarkerColour(string path, string label, Vector4 normal) =>
+        new(path, "Markers", "Marker colours and size", label, "Special colours win. Custom picker is under Advanced.", [
+            new("Default", new() { [path] = normal }),
+            new("Sky", new() { [path] = new Vector4(.35f, .75f, 1, .9f) }),
+            new("Lilac", new() { [path] = new Vector4(.8f, .55f, 1, .9f) }),
+            new("Mint", new() { [path] = new Vector4(.4f, 1, .7f, .9f) }),
+        ]);
+
     public static readonly SettingsPresetDefinition[] Definitions = [
+        MarkerColour("OtherPlayerMarkerColor", "Other players", new MapDrawingConfig().OtherPlayerMarkerColor),
+        MarkerColour("EnemyEngagedMarkerColor", "Engaged enemies", new MapDrawingConfig().EnemyEngagedMarkerColor),
+        MarkerColour("EnemyIdleMarkerColor", "Idle enemies", new MapDrawingConfig().EnemyIdleMarkerColor),
         new("motion", "Chrome & motion", "Motion", "Motion", "How much the map and controls animate.", [
             new("Off", new() {
                 ["InterfaceAnimations"] = InterfaceAnimationMode.Off,

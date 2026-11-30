@@ -106,11 +106,11 @@ public sealed partial class MapAssistance {
             travelCostLabel = CostLabel(card);
             travelConfirmLabel = $"Pay {card.Cost ?? 0:N0} gil and teleport";
         }
-        var reason = global::Gratis.Rendering.UnavailableReason.Travel(true, card.Free, available, card.Cost);
+        var reason = global::Gratis.Rendering.UnavailableReason.Travel(true, card.Free, card.Cost);
         var enabled = card.Enabled && reason.Length == 0;
-        var clicked = global::Gratis.Rendering.ActionButton.Draw("##travel-action", card.Armed ? travelConfirmLabel : "Teleport",
+        var clicked = global::Gratis.Rendering.ActionButton.Draw("##travel-action", card.Armed ? travelConfirmLabel : card.Free ? "Guide me" : "Teleport",
             new(card.Armed ? ActionFaces.ConfirmTravel : ActionFaces.Travel,
-                TrailingText: card.Armed ? "" : travelCostLabel, Enabled: enabled,
+                TrailingText: card.Armed || card.Free ? "" : travelCostLabel, Enabled: enabled,
                 Size: new(width, GratisTheme.ControlHeight * GratisTheme.ChromeScale), LabelCache: travelLabel));
         if (reason.Length > 0) UnavailableDrawing.Control(reason);
         return clicked && enabled;

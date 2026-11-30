@@ -293,6 +293,13 @@ public sealed class PinOverlay(PinStore store, Action<PlaceEntry> show) {
             }
             if (Button("Copy share code"))
                 Copy(pin);
+            var block = PinFlag.Shared.Check(pin);
+            if (ImGui.GetContentRegionAvail().X > ImGui.CalcTextSize(PinFlag.Label).X + 24 * s)
+                ImGui.SameLine();
+            if (Button(PinFlag.Label, block == PinFlagBlock.None) && PinFlag.Shared.Place(pin))
+                Notify(PinFlag.Done);
+            if (block != PinFlagBlock.None)
+                UnavailableDrawing.Control(PinFlag.Reason(block), s);
             InputActive = open && (ImGui.IsWindowHovered() || ImGui.IsWindowFocused() && ImGui.IsAnyItemActive());
         }, scroll: true, interactive: open);
     }
@@ -420,8 +427,8 @@ public sealed class PinOverlay(PinStore store, Action<PlaceEntry> show) {
 
     private readonly ArmedConfirm deleteConfirm = new();
 
-    private bool Button(string text) {
-        var result = ActionButton.Draw(text, text, new(ActionFaces.Quiet));
+    private bool Button(string text, bool enabled = true) {
+        var result = ActionButton.Draw(text, text, new(ActionFaces.Quiet, Enabled: enabled));
         Buttons[text] = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
         return result;
     }

@@ -1,7 +1,7 @@
 namespace Gratis.Rendering;
 
 public enum MapAvailability { Ready, Loading, NoMap, NoFloor, TextureFailed, PreviewUnavailable }
-public enum UnavailableAction { None, MissingCost, MissingLifestream, NotAttuned, TryOn, NoQuestDestination,
+public enum UnavailableAction { None, MissingCost, NotAttuned, TryOn, NoQuestDestination,
     NoUndo, ProfilesFull, PresetsFull, ToolUnavailable, EmptyFeedback, FeedbackCooldown }
 
 // Only describe observed state: a missing texture is not proof that a zone has no map.
@@ -24,7 +24,6 @@ public static partial class UnavailableReason {
     public static string Action(UnavailableAction state) => state switch {
         UnavailableAction.None => "",
         UnavailableAction.MissingCost => "The teleport cost is not available yet.",
-        UnavailableAction.MissingLifestream => "Lifestream is not available for aethernet travel.",
         UnavailableAction.NotAttuned => "You have not attuned to this destination.",
         UnavailableAction.TryOn => "Try on needs a loaded character outside combat and PvP.",
         UnavailableAction.NoQuestDestination => "The game has not supplied a map destination for this quest.",
@@ -37,7 +36,7 @@ public static partial class UnavailableReason {
         _ => "This action is not available now.",
     };
 
-    public static string Travel(bool attuned, bool shard, bool integration, uint? cost) => Action(
-        !attuned ? UnavailableAction.NotAttuned : shard && !integration ? UnavailableAction.MissingLifestream
+    public static string Travel(bool attuned, bool shard, uint? cost) => Action(
+        !attuned ? UnavailableAction.NotAttuned
         : !shard && cost is null ? UnavailableAction.MissingCost : UnavailableAction.None);
 }

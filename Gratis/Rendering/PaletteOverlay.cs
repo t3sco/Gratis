@@ -363,7 +363,9 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
         message = MapDrawContext.Current.Assistance?.CanOffer(place) == true
             ? MapDrawContext.Current.Assistance.Request(place, confirmed) : source.Teleport(place, confirmed);
         confirming = message.StartsWith("Confirm ", StringComparison.Ordinal) ? place : null;
-        if (message.Length == 0 || message == "Teleport requested.")
+        // Collapse once travel is under way: a plain teleport, or a guided trip that has started (teleport or not).
+        if (message.Length == 0 || message == "Teleport requested."
+            || confirming == null && MapDrawContext.Current.Assistance?.GuideTarget?.Id == place.Id)
             Close();
     }
 }

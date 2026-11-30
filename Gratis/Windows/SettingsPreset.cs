@@ -1,8 +1,10 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Numerics;
 using System.Linq.Expressions;
 using Gratis.Data;
+using Gratis.Rendering;
 
 namespace Gratis.Windows;
 
@@ -54,6 +56,9 @@ public sealed class SettingsPreset {
     }
 
     public int ChoiceCount => matchers.Length;
+
+    public Vector4 ChoiceColor(int choice) =>
+        MarkerColors.IsCustomPath(Id) ? (Vector4)writes[choice][0].Value : GratisTheme.WarmAccent;
 
     /// <summary>The first choice whose values all match the config, or Custom. Allocation free.</summary>
     public int Current(SystemConfig config) {

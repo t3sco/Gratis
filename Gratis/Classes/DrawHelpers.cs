@@ -73,7 +73,8 @@ public static partial class DrawHelpers {
         marker.PrimaryText = () => $"[Debug] IconId: {marker.IconId}";
     }
 
-    private static uint RemapIcon(MarkerInfo marker, bool includeClassic = false) => marker.IconId switch {
+    // Internal so the aethernet map pane draws the main map's markers with the icons the main map shows for them.
+    internal static uint RemapIcon(MarkerInfo marker, bool includeClassic = false) => marker.IconId switch {
         >= 60483 and <= 60494 when includeClassic && !MapDrawContext.Current.Config.IsGratis || marker.IsObjective
             || marker.MarkerType is MarkerType.Fate or MarkerType.Stellar => QuestionMarkIcon,
         60091 => 61731,

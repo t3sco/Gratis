@@ -69,6 +69,10 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public Vector4 LinkMarkerColor = GratisTheme.Link;
     public Vector4 ServiceMarkerColor = GratisTheme.Service;
     public Vector4 PartyMarkerColor = GratisTheme.Party;
+    // Field initializers also supply defaults when loading legacy saves that omit these fields.
+    public Vector4 OtherPlayerMarkerColor = Vector4.One;
+    public Vector4 EnemyEngagedMarkerColor = new(1f, .38f, .32f, .9f);
+    public Vector4 EnemyIdleMarkerColor = new(1, 1, 1, .4f);
     public bool FlatPlayer = true;
     public bool PlayerInnerHighlight = true;
     public float SoftConeLength = 160;

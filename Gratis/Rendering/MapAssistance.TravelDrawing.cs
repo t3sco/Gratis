@@ -9,27 +9,6 @@ using Dalamud.Bindings.ImGui;
 namespace Gratis.Rendering;
 
 public sealed partial class MapAssistance {
-    private void DrawProgress(IMapWindowHost host) {
-        var busy = provider.IsBusy;
-        var alpha = UiMotion.Visibility(ImGui.GetID("##travel-progress"), busy);
-        if (!busy && alpha <= .001f)
-            return;
-        var s = GratisTheme.ChromeScale;
-        var (min, max) = ChromeLayout.SafeBounds();
-        var size = new Vector2(MathF.Min(310 * s, max.X - min.X), 104 * s);
-        var bounds = ChromeLayout.Place("travel-progress", size, host.Config.TravelCardAnchor);
-        if (bounds == Vector4.Zero)
-            return;
-        Panel("##travel-progress", ChromeLayout.Position(bounds), size, () => {
-            CardHeading("Travelling", DestinationName.Length == 0 ? "Your destination" : DestinationName, "");
-            if (global::Gratis.Rendering.ActionButton.Draw("Cancel", "Cancel", new(ActionFaces.Quiet))) {
-                provider.Abort();
-                Message = "Travel cancelled.";
-            }
-            CancelButtonCenter = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
-        }, interactive: busy);
-    }
-
     private void DismissTravel() {
         hovered = pending = null;
         panelBounds.Clear();

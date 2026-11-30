@@ -186,6 +186,8 @@ public sealed class SettingsEntry {
             case Vector4 vector:
                 changed = ImGui.ColorEdit4("##value", ref vector, ImGuiColorEditFlags.NoInputs
                     | ImGuiColorEditFlags.AlphaBar);
+                if (MarkerColors.IsCustomPath(Path) && MarkerColors.IsUnreadable(vector))
+                    ImGui.TextColored(GratisTheme.WarmAccent, "Too transparent to distinguish on map terrain.");
                 value = vector;
                 break;
             case string text:

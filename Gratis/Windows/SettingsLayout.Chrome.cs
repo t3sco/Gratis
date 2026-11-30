@@ -37,7 +37,7 @@ public sealed partial class SettingsLayout {
     private static bool ExpandedByDefault(string group) => group is not
         ("Categories in the list" or "Conic ring" or "Edge feather");
     private static char GroupIcon(string group) => group switch {
-        "Travel" or "Place search" => GratisIcons.Compass,
+        "Travel" or "Place search" or "Aethernet" => GratisIcons.Compass,
         "Chrome layout" => GratisIcons.Anchor,
         "Chrome visibility" or "Visibility and interaction" or "Categories in the list" => GratisIcons.Eye,
         "Arrival notices" => GratisIcons.Flag,
