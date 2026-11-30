@@ -26,12 +26,6 @@ Gratis is in the official Dalamud plugin repository, so there is nothing to opt 
 
 Updates arrive through the normal plugin installer. If you installed Gratis while it was in the testing channel, you do not need to do anything - you can untick **Get plugin testing builds** in `/xlsettings`, Experimental, if no other plugin needs it.
 
-**Installed Gratis from the old custom repository?** Remove this URL from `/xlsettings`, Experimental, Custom Plugin Repositories, so you do not get two copies of the plugin - the custom repo will **no longer be receiving support**:
-
-```
-https://raw.githubusercontent.com/t3sco/Grat...
-```
-
 Open the map with `/gratis map` or your usual map key. The Quest Log button is at the top right of the map.
 
 ## Features
