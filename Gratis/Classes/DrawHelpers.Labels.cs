@@ -73,6 +73,7 @@ public static partial class DrawHelpers {
                 if (x != 0 || y != 0)
                     TextDrawing.Draw(list, position + new Vector2(x, y), ImGui.GetColorU32(new Vector4(0, 0, 0, .9f)),
                         text, pixels: pixels);
-        TextDrawing.Draw(list, position, ImGui.GetColorU32(Vector4.One), text, pixels: pixels);
+        TextDrawing.Draw(list, position, ImGui.GetColorU32(MapDrawContext.Current.Config.MapLabelColor), text,
+            pixels: pixels);
     }
 }

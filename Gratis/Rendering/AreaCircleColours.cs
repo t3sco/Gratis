@@ -19,7 +19,17 @@ public static class AreaCircleColours {
     /// <summary>The dark edge under a quest outline: as visible as the outline is, so an outline set to 0 shows none.</summary>
     public static Vector4 Halo(Vector4 outline) => new(0, 0, 0, HaloStrength * Math.Clamp(outline.W, 0, 1));
 
-    public static bool IsQuest(MarkerInfo marker) => MarkerIcon.Family(marker) == MarkerIconFamily.Quest;
+    /// <summary>
+    /// A quest circle: a quest icon, an accepted objective, or a quest record from the game's event markers whose
+    /// icon Gratis does not otherwise know (it would be Neutral). Those last ones used to take the faint category
+    /// colour and ignore the quest circle settings. Leve, FATE and other known families keep their own colours.
+    /// </summary>
+    public static bool IsQuest(MarkerInfo marker) => MarkerIcon.Family(marker) switch {
+        MarkerIconFamily.Quest => true,
+        MarkerIconFamily.Neutral => marker is { Source: MapMarkerSource.NativeEvent, ObjectiveId: > 0,
+            MarkerType: MarkerType.Unknown },
+        _ => false,
+    };
 
     public static (Vector4 Fill, Vector4 Outline) Flat(MarkerInfo marker, MapDrawingConfig config) {
         if (IsQuest(marker))

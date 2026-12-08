@@ -61,6 +61,7 @@ public static partial class UnavailableReason {
         or "SmallAreaTextScale" => "Enable text labels first.",
         "LargeAreaTextOpacity"
         or "SmallAreaTextOpacity"
+        or "MapLabelColor"
         or "HideOverlappingLabels" => "Enable text labels in the Gratis style.",
         "PlayerIconScale" => "Enable the player icon first.",
         "PlayerInnerHighlight" => "Enable the player icon and flat player arrow first.",

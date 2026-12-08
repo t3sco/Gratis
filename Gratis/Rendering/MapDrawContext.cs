@@ -96,6 +96,8 @@ public abstract class MapDrawContext {
     public abstract float GlobalScale { get; }
     public abstract float MapSizeFactor { get; }
     public abstract DrawTexture GetIcon(uint id);
+    /// <summary>Whether a game icon has a soft plate in its own art (see <see cref="IconBackdrop"/>). False until known.</summary>
+    public virtual bool IconPlated(uint id) => false;
     public virtual DrawTexture GetExpansionCrest(uint id) => GetIcon(id);
     public abstract bool PrepareMarker(MarkerInfo marker);
     public abstract bool IsRadiusHovered(Vector2 center, float radius);

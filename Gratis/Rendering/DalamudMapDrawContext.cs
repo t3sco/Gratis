@@ -130,6 +130,7 @@ internal sealed partial class DalamudMapDrawContext : MapDrawContext, IDisposabl
         && System.MapWindow.HoveredFlags.Any();
 
     public void Dispose() {
+        CancelIconPlateReads();
         classicAxis?.Dispose();
         foreach (var font in titleFonts.Values)
             font.Dispose();

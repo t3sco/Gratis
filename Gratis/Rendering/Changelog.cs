@@ -31,6 +31,21 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
+        new ChangelogRelease("0.1.4.0", "8 Dec 2026", "An aethernet window in the Gratis style, and your feedback", [
+            new(ChangeKind.New, [
+                "A Gratis aethernet window replaces the game's list: destinations grouped by area, a filter, number keys, and a map beside the list in your map's colours. {setting:UseAethernetWindow}",
+                "Guided aethernet trips mark the next stop on that map, and carry on as soon as you reach any map of the destination's network.",
+                "Copy flag link and Flag here and copy link in the right-click menu put a <flag> link on your clipboard to paste into chat.",
+                "Enemies and other players can have their own colours. {setting:EnemyIdleMarkerColor}",
+                "Place names on the map can take a colour of your choice. {setting:MapLabelColor}"]),
+            new(ChangeKind.Improved, [
+                "The search palette closes once a guided trip starts.",
+                "Chocobo porters, guilds and other game icons with a dark backing no longer get a black box around them."]),
+            new(ChangeKind.Fixed, [
+                "Some quest circles ignored the quest area colours. They now follow them. {setting:QuestAreaColor}",
+                "Some quest areas, such as allied society quests, were invisible with the original icon style. They now show a question mark and their circle.",
+                "Search results and Quest Log destinations on some city maps pointed at the wrong spot."]),
+        ]),
         new ChangelogRelease("0.1.3.0", "28 Nov 2026", "Now in the stable release", [
             new(ChangeKind.Improved, [
                 "Gratis is now in the main plugin list, so you no longer need to turn on testing builds to get it. There are no other changes since 0.1.2.2."]),

@@ -178,6 +178,8 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public string DismissedUpdate = "";
     public float CoordinateBarFade = .44f;
     public Vector4 CoordinateTextColor = Vector4.One;
+    /// <summary>Place names on the map in the Gratis style. White by default; the outline stays dark.</summary>
+    public Vector4 MapLabelColor = Vector4.One;
 
     public float IconScale = 0.50f;
     public bool FollowPlayer = true;

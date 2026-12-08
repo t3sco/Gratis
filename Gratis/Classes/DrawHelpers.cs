@@ -74,9 +74,12 @@ public static partial class DrawHelpers {
     }
 
     // Internal so the aethernet map pane draws the main map's markers with the icons the main map shows for them.
+    // 60483-60494 are the game's area-only records: they have no texture of their own, so drawn as they are they
+    // leave a quest circle with nothing in it. Any quest objective's area gets the question mark, accepted or not
+    // (an allied society quest's area can be missing from the accepted list, which left it invisible).
     internal static uint RemapIcon(MarkerInfo marker, bool includeClassic = false) => marker.IconId switch {
         >= 60483 and <= 60494 when includeClassic && !MapDrawContext.Current.Config.IsGratis || marker.IsObjective
-            || marker.MarkerType is MarkerType.Fate or MarkerType.Stellar => QuestionMarkIcon,
+            || marker.ObjectiveId is > 0 || marker.MarkerType is MarkerType.Fate or MarkerType.Stellar => QuestionMarkIcon,
         60091 => 61731,
         _ => marker.IconId,
     };
@@ -214,7 +217,8 @@ public static partial class DrawHelpers {
         }
 
         DrawRadiusUnderlay(marker);
-        if (MapDrawContext.Current.Config.IsGratis) {
+        // An icon with a soft plate in its art keeps the plate as its edge: the contour would turn it into a black box.
+        if (MapDrawContext.Current.Config.IsGratis && !MapDrawContext.Current.IconPlated(marker.IconId)) {
             var list = ImGui.GetWindowDrawList();
             var step = MapDrawContext.Current.GlobalScale;
             var ink = ImGui.GetColorU32(new Vector4(0, 0, 0, .8f));

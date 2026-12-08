@@ -207,6 +207,7 @@ public sealed partial class SettingsLayout {
         Add("LargeAreaTextOpacity", "Large label opacity", .05f, 1, "%.2f", when: c => c.ShowTextLabels && c.IsGratis,
             tip: "Lower this if big area names cover markers.");
         Add("SmallAreaTextOpacity", "Small label opacity", .05f, 1, "%.2f", when: c => c.ShowTextLabels && c.IsGratis);
+        Add("MapLabelColor", "Label colour", when: c => c.ShowTextLabels && c.IsGratis);
         Add("HideOverlappingLabels", "Hide overlapping labels", when: c => c.ShowTextLabels && c.IsGratis,
             tip: "When two labels would overlap, only the larger one is shown.");
 
