@@ -27,30 +27,36 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
-        new ChangelogRelease("0.1.4.0", "8 Dec 2026", "An aethernet window in the Gratis style, and your feedback", [
+        new ChangelogRelease("0.1.4.1", "15 Dec 2026", "Clearer travel and steadier maps", [
             new(ChangeKind.New, [
-                "Gratis Aethernet adds grouped stops, search, number shortcuts, and a matching map. {setting:UseAethernetWindow}",
-                "Guided Aethernet trips highlight the next stop and resume when you reach its network.",
-                "Copy <flag> links from the map's right-click menu.",
-                "Choose colours for enemies and other players. {setting:EnemyIdleMarkerColor}",
-                "Choose your map label colour. {setting:MapLabelColor}",
                 "Arrows show quest objectives well above or below you on the current map.",
                 "Timed gathering tooltips list available items."]),
             new(ChangeKind.Improved, [
-                "Search keeps your selection while browsing and closes when a guided trip starts.",
-                "Chocobo porters, guilds, and similar icons have cleaner outlines.",
+                "Search keeps your selection while browsing.",
                 "Compact travel cards keep the destination and exact fare readable.",
                 "Quest headings, FATE panels, and pin controls fit smaller maps.",
-                "Crowded maps and large search lists allocate less memory per frame."]),
+                "Busy maps and long search lists use less memory."]),
             new(ChangeKind.Fixed, [
-                "Quest circles follow your chosen colours. {setting:QuestAreaColor}",
-                "Previously invisible quest areas show a marker and circle.",
-                "Quest and search destinations respect the correct map and floor.",
-                "Terrain and zoom recover after zoning, and parent-map art scales with its markers.",
-                "The native Aethernet map stays hidden when you close Gratis Aethernet.",
+                "Terrain and zoom recover when you change zones, and parent map art scales with its markers.",
+                "The game's Aethernet map stays hidden when you close Gratis Aethernet.",
                 "Travel rejects stale destinations and changed fares.",
                 "Panning or holding a button through confirmation no longer starts an unintended trip.",
                 "Saved pins survive a lower pin limit, and rejected flags preserve prior state."]),
+        ]),
+        new ChangelogRelease("0.1.4.0", "8 Dec 2026", "An aethernet window in the Gratis style, and your feedback", [
+            new(ChangeKind.New, [
+                "A Gratis aethernet window replaces the game's list: destinations grouped by area, a filter, number keys, and a map beside the list in your map's colours. {setting:UseAethernetWindow}",
+                "Guided aethernet trips mark the next stop on that map, and carry on as soon as you reach any map of the destination's network.",
+                "Copy flag link and Flag here and copy link in the right-click menu put a <flag> link on your clipboard to paste into chat.",
+                "Enemies and other players can have their own colours. {setting:EnemyIdleMarkerColor}",
+                "Place names on the map can take a colour of your choice. {setting:MapLabelColor}"]),
+            new(ChangeKind.Improved, [
+                "The search palette closes once a guided trip starts.",
+                "Chocobo porters, guilds and other game icons with a dark backing no longer get a black box around them."]),
+            new(ChangeKind.Fixed, [
+                "Some quest circles ignored the quest area colours. They now follow them. {setting:QuestAreaColor}",
+                "Some quest areas, such as allied society quests, were invisible with the original icon style. They now show a question mark and their circle.",
+                "Search results and Quest Log destinations on some city maps pointed at the wrong spot."]),
         ]),
         new ChangelogRelease("0.1.3.0", "28 Nov 2026", "Now in the stable release", [
             new(ChangeKind.Improved, [
