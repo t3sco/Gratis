@@ -27,6 +27,25 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
+        new ChangelogRelease("0.1.4.2", "19 Dec 2026", "Aethernet, clearer travel, and steadier maps", [
+            new(ChangeKind.New, [
+                "Gratis Aethernet adds stop search, shortcuts and guided trips. {setting:UseAethernetWindow}",
+                "Copy flag links, customise more map colours and see quest elevation arrows.",
+                "Timed gathering spots list available items.",
+                "Want early Gratis updates? Testing builds get changes sooner and may have bugs or crashes. In /xlsettings → Experimental, enable Get plugin testing builds and save. In /xlplugins → Installed Plugins, right-click Gratis and select Receive plugin testing versions."]),
+            new(ChangeKind.Improved, [
+                "Search does less work while typing and reuses results when the destination list is unchanged.",
+                "Compact cards keep the destination and fare readable.",
+                "Crowded maps use less memory while panning, and layered maps tint sooner.",
+                "The Quest Log does less work during background refreshes."]),
+            new(ChangeKind.Fixed, [
+                "Terrain, markers and zoom stay aligned when changing maps.",
+                "The game's Aethernet map stays hidden when closing Gratis Aethernet.",
+                "Travel rejects changed fares, stale destinations and accidental presses.",
+                "Saved pins survive lower limits, and failed flags preserve prior state.",
+                "Stacked party markers show the correct name and job on hover.",
+                "Main Scenario quests with identical titles stay separately selectable."]),
+        ]),
         new ChangelogRelease("0.1.4.1", "15 Dec 2026", "Clearer travel and steadier maps", [
             new(ChangeKind.New, [
                 "Arrows show quest objectives well above or below you on the current map.",
