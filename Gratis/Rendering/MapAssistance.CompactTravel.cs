@@ -123,7 +123,7 @@ public sealed partial class MapAssistance {
         using var font = context.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Body)?.Push();
         PrepareTravelTitle(card.Place);
         PrepareFare(card);
-        var note = CardNote(card with { Note = "" });
+        var note = CardNote(card with { Result = default });
         var line = TextDrawing.Measure("M").Y;
         var circle = context.Config.MapCircle;
         var tall = MeasureDetails(fullDestination, note, extent - 2 * GratisTheme.Grid * s, s).Height > 2 * line;
@@ -162,12 +162,14 @@ public sealed partial class MapAssistance {
     }
 
     private static string CompactStatus(TeleportCardModel card) {
-        if (card.Note.Length == 0 || card.Note == TeleportFare.Changed || OfferReason(card.Offer).Length > 0)
+        if (card.Result.Outcome is TravelOutcome.None or TravelOutcome.Confirm or TravelOutcome.FareChanged
+            || OfferReason(card.Offer).Length > 0)
             return "";
-        if (card.Note.StartsWith("Teleport requested", StringComparison.Ordinal)
-            || card.Note.StartsWith("Teleporting.", StringComparison.Ordinal))
-            return "Requested";
-        return card.Note.StartsWith("Use the nearest aetheryte", StringComparison.Ordinal) ? "Guiding" : "Try again";
+        return card.Result.Outcome switch {
+            TravelOutcome.Requested => "Requested",
+            TravelOutcome.Guiding => "Guiding",
+            _ => "Try again",
+        };
     }
 
     private bool DrawCompactTravelCard(TeleportCardModel card, CompactTravelText text, out bool close) {

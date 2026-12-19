@@ -10,7 +10,6 @@ public sealed unsafe class FateGame : IFateListSource {
     private FateListSnapshot snapshot = FateListSnapshot.Empty;
     private long second = long.MinValue;
     private uint territory;
-    private int revision;
     private bool failureLogged;
 
     public string Unavailable {
@@ -63,7 +62,7 @@ public sealed unsafe class FateGame : IFateListSource {
                     fate.Duration > 0 ? (long)fate.StartTimeEpoch + fate.Duration : 0, world,
                     player is { } at ? Vector2.Distance(at, world) : float.NaN, fate.IconId));
             }
-            snapshot = new(++revision, fates, current);
+            snapshot = new(fates, current);
         }
         catch (global::System.Exception error) {
             snapshot = FateListSnapshot.Empty;

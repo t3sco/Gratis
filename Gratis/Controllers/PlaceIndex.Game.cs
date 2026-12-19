@@ -24,10 +24,8 @@ namespace Gratis.Controllers;
 public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
     [PluginService] private IChatGui Chat { get; set; } = null!;
     private readonly PlaceIndex index = new();
-    private readonly Dictionary<uint, PlaceAccess> access = new();
+    private readonly LivePlaceCatalog catalog = new();
     private readonly Dictionary<uint, QuestBucket> questBuckets = new();
-    private PlaceEntry[] dynamic = [];
-    private int revision;
     private double refreshed = double.NegativeInfinity;
     private uint lastMap;
     private ulong lastCharacter;
@@ -36,8 +34,9 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
     private readonly PaletteGameImages images = new();
     public PaletteImage Image(PlaceEntry place) => images.Get(place);
     public PaletteOverlay Overlay { get; }
-    public IEnumerable<PlaceEntry> Entries => index.Entries.Concat(dynamic);
-    public int Revision => index.Revision + revision;
+    public IEnumerable<PlaceEntry> Entries => index.Entries.Concat(catalog.Entries);
+    public int Revision => index.Revision + catalog.Revision;
+    public int SearchRevision => index.Revision + catalog.SearchRevision;
     public bool Building => index.Building;
     public PlaceSearchContext Context { get; private set; }
 
@@ -198,7 +197,7 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
             lastMap == agent->CurrentMapId && Service.ObjectTable.LocalPlayer is { } player
                 ? new Vector2(player.Position.X, player.Position.Z) : null);
         var live = new List<PlaceEntry>();
-        access.Clear();
+        var access = catalog.BeginRefresh();
         if (Service.ClientState.IsLoggedIn) {
             foreach (var place in index.Entries) {
                 if (place.Kind != PlaceKind.Aetheryte)
@@ -276,7 +275,7 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
         var known = index.Entries.Where(p => p.Kind == PlaceKind.Marker && p.MapId == lastMap).Select(Key).ToHashSet();
         var zones = index.Entries.Where(p => p.Kind == PlaceKind.Zone).GroupBy(p => p.MapId).ToDictionary(g => g.Key,
             g => g.First());
-        dynamic = live.Where(p => p.Kind != PlaceKind.Marker || known.Add(Key(p))).Select(p => {
+        var entries = live.Where(p => p.Kind != PlaceKind.Marker || known.Add(Key(p))).Select(p => {
             if (!zones.TryGetValue(p.MapId, out var zone))
                 return p;
             return p with {
@@ -288,7 +287,7 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
                 SearchContext = PlaceSearch.Normalize(zone.Subtitle + " " + p.Subtitle)
             };
         }).ToArray();
-        revision++;
+        catalog.Publish(entries);
     }
 
     private QuestBucket QuestCategory(uint rowId) {
@@ -299,14 +298,13 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
         return questBuckets[rowId] = QuestBuckets.FromSection(section?.RowId);
     }
 
-    public PlaceAccess Access(PlaceEntry place) => access.GetValueOrDefault(place.AetheryteId);
+    public PlaceAccess Access(PlaceEntry place) => catalog.Access.GetValueOrDefault(place.AetheryteId);
     public void Invalidate() => refreshed = double.NegativeInfinity;
     public void ResetPvpState() {
-        dynamic = [];
+        catalog.ClearEntries();
         Context = default;
         Overlay.Close(false);
         Invalidate();
-        revision++;
     }
 
     public unsafe void Show(PlaceEntry place) {
@@ -335,7 +333,7 @@ public sealed partial class PlaceIndexGame : IPaletteSource, IDisposable {
         }
     }
 
-    public string Teleport(PlaceEntry place, bool confirmed) =>
+    public TravelResult Teleport(PlaceEntry place, bool confirmed) =>
         teleportService.Request(place, confirmed, this, System.SystemConfig.PaletteTeleportButton);
 
     public void Used() {

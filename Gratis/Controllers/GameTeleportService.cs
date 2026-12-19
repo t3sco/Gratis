@@ -28,17 +28,17 @@ internal sealed class GameTeleportService {
         return "";
     }
 
-    public unsafe string Request(PlaceEntry place, bool confirmed, PlaceIndexGame index, bool enabled = true,
+    public unsafe TravelResult Request(PlaceEntry place, bool confirmed, PlaceIndexGame index, bool enabled = true,
         bool requireQuote = false) {
         if (Service.ClientState.IsPvP) {
             ClearConfirmation();
-            return "Teleport unavailable in PvP";
+            return new(TravelOutcome.Notice, "Teleport unavailable in PvP");
         }
         if (!System.SystemConfig.IsGratis || !enabled || place.IsShard || place.Kind != PlaceKind.Aetheryte
             || place.AetheryteId == 0)
-            return "This place is display-only.";
+            return new(TravelOutcome.Notice, "This place is display-only.");
         if (!Service.ClientState.IsLoggedIn || !UIState.Instance()->IsAetheryteUnlocked(place.AetheryteId))
-            return "Not attuned — show this place on the map.";
+            return new(TravelOutcome.Notice, "Not attuned — show this place on the map.");
         var offered = index.Access(place).Cost;
         Telepo.Instance()->UpdateAetheryteList();
         var destination = Service.AetheryteList.FirstOrDefault(a => a.AetheryteId == place.AetheryteId
@@ -46,17 +46,17 @@ internal sealed class GameTeleportService {
         if (destination == null) {
             ClearConfirmation();
             index.Invalidate();
-            return "Teleport is unavailable for this destination.";
+            return new(TravelOutcome.Notice, "Teleport is unavailable for this destination.");
         }
         if (!CanTeleport())
-            return "Unable to teleport now. Leave combat or finish your current action.";
+            return new(TravelOutcome.Notice, "Unable to teleport now. Leave combat or finish your current action.");
         var threshold = requireQuote ? 0 : System.SystemConfig.TravelConfirmGil;
-        var message = fare.Check(place, offered, destination.GilCost, threshold, confirmed);
-        if (message == TeleportFare.Changed)
-            index.Invalidate();
-        if (message.Length != 0)
-            return message;
-        return Telepo.Instance()->Teleport(place.AetheryteId, 0) ? "Teleport requested."
-            : "The game refused the teleport.";
+        if (fare.Check(place, offered, destination.GilCost, threshold, confirmed) is { } result) {
+            if (result.Outcome == TravelOutcome.FareChanged)
+                index.Invalidate();
+            return result;
+        }
+        return Telepo.Instance()->Teleport(place.AetheryteId, 0) ? new(TravelOutcome.Requested, "Teleport requested.")
+            : new(TravelOutcome.Notice, "The game refused the teleport.");
     }
 }

@@ -273,6 +273,12 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         return PlaceIndexBuilder.IsUnnamed(sub) ? place : $"{place} ({sub})";
     }
 
+    private static string DescribeEntry(int index, AgentTelepotTownData.AetheryteEntry item) =>
+        $"entry {index} (aetheryte {item.AetheryteId}, place {item.PlaceNameId}, territory {item.TerritoryTypeId}, map {item.MapId}, isAetheryte {item.IsAetheryte})";
+
+    private static string DescribeSheetRow(Aetheryte row) =>
+        $" vs sheet group {row.AethernetGroup} isAetheryte {row.IsAetheryte} place {row.AethernetName.RowId} territory {row.Territory.RowId} map {row.Map.RowId}";
+
     private bool TryRead(out AethernetEntry[] entries, out int current, out string why) {
         entries = [];
         current = -1;
@@ -299,22 +305,29 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         var flags = flagsOpening == opening ? null : new global::System.Text.StringBuilder();
         for (var i = 0; i < count; i++) {
             var item = data->Entries[i];
-            var at = $"entry {i} (aetheryte {item.AetheryteId}, place {item.PlaceNameId}, territory {item.TerritoryTypeId}, map {item.MapId}, isAetheryte {item.IsAetheryte})";
-            if (!ids.Add(item.AetheryteId)) { why = at + ": duplicate"; return false; }
-            if (sheet.GetRowOrDefault(item.AetheryteId) is not { } row) { why = at + ": no sheet row"; return false; }
-            var rowInfo = $" vs sheet group {row.AethernetGroup} isAetheryte {row.IsAetheryte} place {row.AethernetName.RowId} territory {row.Territory.RowId} map {row.Map.RowId}";
+            if (!ids.Add(item.AetheryteId)) { why = DescribeEntry(i, item) + ": duplicate"; return false; }
+            if (sheet.GetRowOrDefault(item.AetheryteId) is not { } row) { why = DescribeEntry(i, item) + ": no sheet row"; return false; }
             if (row.AethernetGroup == 0 || row.IsAetheryte != item.IsAetheryte
                 || row.AethernetName.RowId != item.PlaceNameId || item.PlaceNameId == 0
                 || row.Territory.RowId == 0 || row.Territory.RowId != item.TerritoryTypeId
-                || row.Map.RowId != 0 && row.Map.RowId != item.MapId) { why = at + ": sheet mismatch" + rowInfo; return false; }
+                || row.Map.RowId != 0 && row.Map.RowId != item.MapId) {
+                why = DescribeEntry(i, item) + ": sheet mismatch" + DescribeSheetRow(row);
+                return false;
+            }
             var hub = row.IsAetheryte ? row : Hub(row.AethernetGroup);
             if (hub is not { IsAetheryte: true } root || root.AethernetGroup != row.AethernetGroup) {
-                why = at + $": hub {(hub is { } h ? $"{h.RowId} group {h.AethernetGroup} isAetheryte {h.IsAetheryte}" : "missing")}" + rowInfo; return false;
+                var hubInfo = hub is { } h ? $"{h.RowId} group {h.AethernetGroup} isAetheryte {h.IsAetheryte}" : "missing";
+                why = DescribeEntry(i, item) + $": hub {hubInfo}" + DescribeSheetRow(row);
+                return false;
             }
-            if (network != 0 && network != row.AethernetGroup) { why = at + $": network {row.AethernetGroup} != {network}"; return false; }
+            if (network != 0 && network != row.AethernetGroup) {
+                why = DescribeEntry(i, item) + $": network {row.AethernetGroup} != {network}";
+                return false;
+            }
             network = row.AethernetGroup;
             if (i == current && item.TerritoryTypeId != Service.ClientState.TerritoryType) {
-                why = at + $": current entry not in territory {Service.ClientState.TerritoryType}"; return false;
+                why = DescribeEntry(i, item) + $": current entry not in territory {Service.ClientState.TerritoryType}";
+                return false;
             }
             var name = row.AethernetName.ValueNullable?.Name.ExtractText() ?? "";
             var group = MapTitle(item.MapId);
@@ -325,7 +338,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
                 }
                 group = "";
             }
-            if (PlaceIndexBuilder.IsUnnamed(name)) { why = at + $": unnamed '{name}'"; return false; }
+            if (PlaceIndexBuilder.IsUnnamed(name)) { why = DescribeEntry(i, item) + $": unnamed '{name}'"; return false; }
             var place = knownPlaces.FirstOrDefault(p => p.AetheryteId == item.AetheryteId
                 && (p.MapId == item.MapId || item.MapId == 0));
             result[i] = new AethernetEntry(i, item.AetheryteId, name, group, place?.MapId ?? 0, place?.World,

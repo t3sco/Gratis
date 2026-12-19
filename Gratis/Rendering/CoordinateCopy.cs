@@ -23,15 +23,6 @@ public static class CoordinateCopy {
         CursorBounds = cursor;
     }
 
-    public static void Record(Vector2 pos, Vector2 size, float playerWidth, float cursorWidth, float separator) {
-        layoutFrame = ImGui.GetFrameCount();
-        layoutContext = MapDrawContext.Current;
-        var s = GratisTheme.ChromeScale;
-        var x = pos.X + 12 * s;
-        PlayerBounds = playerWidth > 0 ? new(x, pos.Y, x + playerWidth, pos.Y + size.Y) : Vector4.Zero;
-        x += playerWidth + (playerWidth > 0 && cursorWidth > 0 ? separator : 0);
-        CursorBounds = cursorWidth > 0 ? new(x, pos.Y, x + cursorWidth, pos.Y + size.Y) : Vector4.Zero;
-    }
     public static void Draw(Vector2? player, Vector2? cursor) {
         var context = MapDrawContext.Current;
         if (!context.Config.IsGratis || context.ContextMenu.CapturesInput || context.QuickSetup.InputActive

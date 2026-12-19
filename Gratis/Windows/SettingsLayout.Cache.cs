@@ -7,9 +7,9 @@ namespace Gratis.Windows;
 public sealed partial class SettingsLayout {
     private readonly Dictionary<string, SectionCatalogue> catalogue = [];
 
-    private sealed class EntryGroup(string key, int tab, int sub) {
+    private sealed class EntryGroup(string key, int tab, int sub, int rank) {
         public readonly string Key = key;
-        public readonly int Tab = tab, Sub = sub;
+        public readonly int Tab = tab, Sub = sub, Rank = rank;
         public readonly string HeaderId = "##group-" + key, PrimaryId = "primary-" + key, TableId = "rows-" + key;
         public readonly List<SettingsEntry> Visible = [], Rows = [];
         public readonly List<SettingsPreset> VisiblePresets = [];
@@ -42,15 +42,15 @@ public sealed partial class SettingsLayout {
             var byName = new Dictionary<string, EntryGroup>();
             EntryGroup GroupOf(string name) {
                 if (!byName.TryGetValue(name, out var group)) {
-                    var home = Home(section, name);
-                    byName.Add(name, group = new(name, home.Tab, home.Sub));
+                    var placement = GroupPlacement(section, name);
+                    byName.Add(name, group = new(name, placement.Tab, placement.Sub, placement.Rank));
                 }
                 return group;
             }
             entryGroups = entries.Select(e => GroupOf(e.Group)).ToArray();
             presetGroups = presets.Select(p => GroupOf(p.Group)).ToArray();
             multiGroups = multiSelects.Select(m => GroupOf(m.Group)).ToArray();
-            groups = byName.Values.OrderBy(g => GroupRank(section, g.Key)).ToArray();
+            groups = byName.Values.OrderBy(g => g.Rank).ToArray();
             matches = new bool[entries.Length];
             presetMatches = new bool[presets.Length];
             multiMatches = new bool[multiSelects.Length];

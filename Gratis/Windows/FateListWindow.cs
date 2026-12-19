@@ -38,8 +38,8 @@ public class FateListWindow : Window {
             DrawEmpty(reason);
             return;
         }
-        var fates = FateList.Sort(source.Snapshot.Fates);
-        if (fates.Length == 0) {
+        var fates = source.Snapshot.OrderedFates;
+        if (fates.Count == 0) {
             DrawEmpty(FateList.EmptyText);
             return;
         }

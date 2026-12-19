@@ -124,11 +124,13 @@ public static class LocationMenuDrawing {
         cardPressed |= ImGui.IsItemActive();
         ChromeControls.Feedback(ImGui.GetWindowDrawList(), new(card.X, card.Y), new(card.Z, card.W), IsOpen,
             radius: GratisTheme.Radius.Card * GratisTheme.ChromeScale);
-        var weather = current.Config.ShowWeather ? source.WeatherHint : "";
         var aether = AetherProgress.Hint(source);
-        if (!open && (textCut || weather.Length > 0 || aether.Length > 0))
-            ChromeControls.Tooltip(fullText, meta: string.Join("\n",
-                new[] { textCut ? overline : "", textCut ? detail : "", weather, aether }.Where(line => line.Length > 0)));
+        if (!open && ChromeControls.TooltipRequested()) {
+            var weather = current.Config.ShowWeather ? source.WeatherHint : "";
+            if (textCut || weather.Length > 0 || aether.Length > 0)
+                ChromeControls.Tooltip(fullText, meta: string.Join("\n",
+                    new[] { textCut ? overline : "", textCut ? detail : "", weather, aether }.Where(line => line.Length > 0)));
+        }
         if (clicked && !open) {
             query = searched = "";
             revision = -1;

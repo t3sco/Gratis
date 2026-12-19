@@ -111,15 +111,11 @@ public static partial class DrawHelpers {
 
     private static void DrawPreparedContents(MarkerInfo marker) {
         var context = MapDrawContext.Current;
-
+        var flat = MarkerVisual.UseFlatMarker(marker);
         var attunementAlpha = AetheryteAttunementDrawing.Opacity(marker);
         using (var attunement = FrameScopes.PushStyle(ImGuiStyleVar.Alpha,
             attunementAlpha < 1 ? ImGui.GetStyle().Alpha * attunementAlpha : 1, attunementAlpha < 1)) {
-            if (MarkerVisual.UseFlatMarker(marker)) {
-                if (MapShape.FeatherWidth > 0 && !FlatMarkerDrawing.FitsFeather(marker)) {
-                    DrawRadiusUnderlay(marker);
-                    return;
-                }
+            if (flat) {
                 DrawRadiusUnderlay(marker);
                 if (!FlatMarkerDrawing.Draw(marker))
                     return;
@@ -129,7 +125,7 @@ public static partial class DrawHelpers {
         }
         AetheryteAttunementDrawing.Ring(marker);
         FateProgress.Draw(marker);
-        if (context.Config.IsGratis && !MarkerVisual.UseFlatMarker(marker))
+        if (context.Config.IsGratis && !flat)
             ElevationArrow.DrawOnIcon(marker);
         if (context.Config.IsGratis && MarkerOrder.Tier(marker) > 0) {
             var center = marker.Position + marker.Offset + ImGui.GetWindowPos();
@@ -194,21 +190,11 @@ public static partial class DrawHelpers {
 
     private static bool DrawIcon(MarkerInfo marker) {
         var texture = MapDrawContext.Current.GetIcon(marker.IconId);
-        var scale = MarkerVisual.Scale(marker);
-
-        var iconScale = MapDrawContext.Current.Config.IconScale;
-
-        if (marker.IconId is 60401 or 60402) {
-            scale *= 2.0f;
-        }
-
-        if (IsRegionIcon(marker.IconId)) {
-            if (!MapDrawContext.Current.Config.IsGratis)
-                scale = marker.Scale;
-            else
-                scale = ViewportMath.SymbolScale(scale);
-            iconScale = 0.42f;
-        }
+        var region = IsRegionIcon(marker.IconId);
+        var scale = region ? marker.Scale : MarkerVisual.Scale(marker);
+        var iconScale = region ? ZoneAreaStyle.IconScale : MapDrawContext.Current.Config.IconScale;
+        if (marker.IconId is 60401 or 60402)
+            scale *= 2;
 
         ImGui.SetCursorPos(marker.Position + marker.Offset
             - texture.Size * iconScale / 2.0f * scale);

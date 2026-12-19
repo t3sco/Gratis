@@ -4,6 +4,8 @@ internal sealed class NativeMapSound {
     private bool owned;
     private (short Id, bool Disabled) original;
 
+    public bool NeedsUpdate(bool suppress) => suppress || owned;
+
     public (short Id, bool Disabled) Apply(bool suppress, short id, bool disabled) {
         if (suppress) {
             if (!owned) {

@@ -1,5 +1,6 @@
 using System;
 using System.Linq;
+using System.Linq.Expressions;
 using System.Numerics;
 using System.Reflection;
 using Gratis.Data;
@@ -53,6 +54,12 @@ public sealed class SettingsEntry {
     public float Minimum => minimum;
     public float Maximum => maximum;
     public int ChoiceCount => choices?.Length ?? 0;
+
+    internal Expression FieldAccess(Expression owner) {
+        foreach (var field in fields)
+            owner = Expression.Field(owner, field);
+        return owner;
+    }
 
     public bool Matches(string search) => string.IsNullOrWhiteSpace(search)
         || search.Split(' ', StringSplitOptions.RemoveEmptyEntries).All(word =>

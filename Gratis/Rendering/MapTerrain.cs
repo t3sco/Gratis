@@ -10,7 +10,12 @@ internal readonly record struct TerrainSheet(string Id, Vector2 Offset, float Fa
         && MathF.Abs(factor - Factor) <= .0001f && offset == Offset;
 }
 
-internal readonly record struct TerrainPaths(string Foreground, string Background, bool Recovered = false);
+internal readonly record struct TerrainPaths(string Foreground, string Background, bool Recovered = false) {
+    internal string LayerSource(string previous) =>
+        previous.Length == Background.Length + 1 + Foreground.Length && previous[Background.Length] == '|'
+            && previous.StartsWith(Background, StringComparison.Ordinal) && previous.EndsWith(Foreground, StringComparison.Ordinal)
+            ? previous : Background + "|" + Foreground;
+}
 
 internal sealed class MapTerrain(Func<uint, TerrainSheet> lookup) {
     private uint mapId;

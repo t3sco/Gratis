@@ -14,6 +14,7 @@ namespace Gratis.Rendering;
 public interface IPaletteSource {
     IEnumerable<PlaceEntry> Entries { get; }
     int Revision { get; }
+    int SearchRevision => Revision;
     bool Building { get; }
     PlaceSearchContext Context { get; }
     PlaceAccess Access(PlaceEntry place);
@@ -21,7 +22,7 @@ public interface IPaletteSource {
     void Refresh();
     void Show(PlaceEntry place);
     void ShowMainStory();
-    string Teleport(PlaceEntry place, bool confirmed);
+    TravelResult Teleport(PlaceEntry place, bool confirmed);
     void Used();
     PaletteImage Image(PlaceEntry place) => default;
     PaletteImage Crest(PlaceEntry place) => default;
@@ -58,7 +59,7 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
     private bool swallowEscape;
     private long sequence;
     private PlaceSearchContext context;
-    private bool showUnattuned;
+    private bool showUnattuned, nearest;
     private sealed record TravelQuote(PlaceResult Selection, PlaceEntry Destination, PlaceAccess Access,
         uint MapId, uint TerritoryId, string Detail, double ReadyAt) {
         public PlaceEntry Target => Selection.Place;
@@ -273,11 +274,13 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
             windowPresetSettings = config.WindowPresetOptions;
             revision = -1;
         }
-        if (searched == query && searchedScope == scope && searchedQuestFilter == questFilter
-            && revision == source.Revision && context == source.Context
+        var changed = searched != query || searchedScope != scope || searchedQuestFilter != questFilter;
+        if (changed)
+            nearest = NearestPlaces.Parse(query, out _);
+        var currentRevision = Home || nearest ? source.Revision : source.SearchRevision;
+        if (!changed && revision == currentRevision && context == source.Context
             && showUnattuned == config.PaletteShowUnattuned)
             return;
-        var changed = searched != query || searchedScope != scope || searchedQuestFilter != questFilter;
         if (changed)
             RememberView();
         if (changed)
@@ -298,17 +301,18 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
         searched = query;
         searchedScope = scope;
         searchedQuestFilter = questFilter;
-        revision = source.Revision;
+        revision = currentRevision;
         context = source.Context;
         showUnattuned = config.PaletteShowUnattuned;
-        var entries = Home ? source.Entries : NearestPlaces.Parse(query, out _)
+        var entries = Home ? source.Entries : nearest
             ? source.Entries.Concat(MapDrawContext.Current.MarkerTargets.Entries)
             : source.Entries.Append(MainStoryObjective.Action with { QuestBucket = QuestBucket.Scenario });
-        if (!Home && config is Gratis.Data.SystemConfig systemConfig && !NearestPlaces.Parse(query, out _))
+        if (!Home && !nearest && config is Gratis.Data.SystemConfig systemConfig)
             entries = entries.Concat(windows.Commands(systemConfig));
-        var snapshot = entries.ToArray();
+        if (Home || nearest || confirming?.Target.IsShard == true)
+            entries = entries.ToArray();
         var searchable = Home && scope == 0
-            ? snapshot.Where(p => p.Kind is PlaceKind.Zone or PlaceKind.Aetheryte) : snapshot;
+            ? entries.Where(p => p.Kind is PlaceKind.Zone or PlaceKind.Aetheryte) : entries;
         if (PlaceSearch.Parse(query, scopes[scope]).Scope == PlaceKind.Quest)
             searchable = searchable.Where(p => p.Kind == PlaceKind.Quest);
         using (BenchmarkProbe.Measure(BenchmarkSection.PaletteFind))
@@ -325,18 +329,18 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
                 results = results.Where(r => r.Place.QuestBucket == bucket).ToArray();
         }
         using (BenchmarkProbe.Measure(BenchmarkSection.PaletteBrowse)) {
-            expansions = PaletteBrowser.Expansions(snapshot, Home ? results.Select(r => r.Place) : null);
+            expansions = Home ? PaletteBrowser.Expansions(entries, results.Select(r => r.Place)) : [];
             if (Home && expansion is { } ex)
                 results = results.Where(r => r.Place.Expansion == ex).ToArray();
-            RefreshZones(Home && expansion != null ? PaletteBrowser.Zones(results, snapshot) : []);
+            RefreshZones(Home && expansion != null ? PaletteBrowser.Zones(results, entries) : []);
         }
         if (Home && expansion == null && scope == 0)
             using (BenchmarkProbe.Measure(BenchmarkSection.PaletteNearby))
                 nearby = FindNearby();
         if (confirming is { } quote && (!results.Any(row => row.Place == quote.Target && row.Access.Attuned)
-            || quote.Target.IsShard && !snapshot.Contains(quote.Destination)))
+            || quote.Target.IsShard && !entries.Contains(quote.Destination)))
             ExpireQuote();
-        if (NearestPlaces.Parse(query, out _) && context.Player == null) {
+        if (nearest && context.Player == null) {
             confirming = null;
             message = "Player position is unavailable on the selected map.";
         }
@@ -450,10 +454,9 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
         message = TravelReason(place, access, out _);
         if (message.Length > 0)
             return;
-        message = MapDrawContext.Current.Assistance?.CanOffer(place) == true
+        var travel = MapDrawContext.Current.Assistance?.CanOffer(place) == true
             ? MapDrawContext.Current.Assistance.Request(place, confirmed) : source.Teleport(place, confirmed);
-        const string prefix = "Confirm ";
-        if (message.StartsWith(prefix, StringComparison.Ordinal)) {
+        if (travel.Outcome == TravelOutcome.Confirm) {
             var destination = place.IsShard ? source.Entries.FirstOrDefault(p => p.Kind == PlaceKind.Aetheryte
                 && !p.IsShard && p.AetheryteId == place.HubId) : place;
             if (destination == null) {
@@ -461,13 +464,12 @@ public sealed partial class PaletteOverlay(IPaletteSource source) {
                 return;
             }
             confirming = new(result, destination, source.Access(destination), context.MapId, context.TerritoryId,
-                message[prefix.Length..], fromButton ? ImGui.GetTime() + MapAssistance.ConfirmDelay : 0);
+                travel.Detail, fromButton ? ImGui.GetTime() + MapAssistance.ConfirmDelay : 0);
             resetQuoteScroll = true;
-            message = "";
             return;
         }
-        if (message.Length == 0 || message == "Teleport requested."
-            || MapDrawContext.Current.Assistance?.GuideTarget?.Id == place.Id)
+        message = travel.Message;
+        if (travel.Succeeded || MapDrawContext.Current.Assistance?.GuideTarget?.Id == place.Id)
             Close();
     }
 }

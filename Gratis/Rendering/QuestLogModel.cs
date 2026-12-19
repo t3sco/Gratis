@@ -40,7 +40,7 @@ public sealed record QuestLogProgress(uint Expansion, string Name, uint Icon, in
 }
 
 public sealed record QuestLogSnapshot(int Revision, QuestLogStatus Status, IReadOnlyList<QuestLogQuest> Quests,
-    string CurrentScenario = "", QuestLogProgress? Progress = null, ulong Character = 0) {
+    uint CurrentScenarioQuestId = 0, QuestLogProgress? Progress = null, ulong Character = 0) {
     public static readonly QuestLogSnapshot Loading = new(0, QuestLogStatus.Loading, []);
     public IReadOnlyList<QuestLogQuest> Completed { get; init; } = [];
     public IReadOnlyList<QuestLogQuest> Unaccepted { get; init; } = [];
@@ -66,6 +66,8 @@ public static class QuestLogModel {
             QuestLogTab.Unaccepted => snapshot.Unaccepted.Where(q => showLocked || q.ClientKnown),
             _ => snapshot.Quests,
         };
+        if (words.Length == 0)
+            return quests.ToArray();
         return quests.Where(q => {
             var text = PlaceSearch.Normalize(q.Name + " " + q.Objective + " " + q.Duty + " "
                 + QuestBuckets.Label(q.Bucket));

@@ -1,4 +1,5 @@
-using System.Linq;
+using System.Collections.Generic;
+using System.Text.Json;
 using Gratis.Data;
 using Gratis.Rendering;
 
@@ -8,22 +9,19 @@ public static class ProfileManager {
     public static int Save(SystemConfig config, string? name) {
         var set = config.ProfileOptions;
         var slot = set.FreeSlot();
-        if (slot == 0)
-            return 0;
-        var clean = SettingsProfileSet.CleanName(name, $"Profile {slot}");
-        set.Profiles.Add(new() { Slot = slot, Name = clean,
-            Data = ProfileCodec.Encode(clean, ProfileCodec.Capture(config)) });
-        set.Profiles.Sort((a, b) => a.Slot.CompareTo(b.Slot));
-        return slot;
+        return slot == 0 ? 0 : Store(set, slot, name, ProfileCodec.Capture(config));
     }
 
     public static int Import(SystemConfig config, ProfileData data, string? name = null) {
         var set = config.ProfileOptions;
         var slot = set.FreeSlot();
-        if (slot == 0)
-            return 0;
-        var clean = SettingsProfileSet.CleanName(name ?? data.Name, $"Profile {slot}");
-        set.Profiles.Add(new() { Slot = slot, Name = clean, Data = ProfileCodec.Encode(clean, data.Values) });
+        return slot == 0 ? 0 : Store(set, slot, name ?? data.Name, data.Values);
+    }
+
+    private static int Store(SettingsProfileSet set, int slot, string? name,
+        IReadOnlyDictionary<string, JsonElement> values) {
+        var clean = SettingsProfileSet.CleanName(name, $"Profile {slot}");
+        set.Profiles.Add(new() { Slot = slot, Name = clean, Data = ProfileCodec.Encode(clean, values) });
         set.Profiles.Sort((a, b) => a.Slot.CompareTo(b.Slot));
         return slot;
     }

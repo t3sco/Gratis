@@ -13,7 +13,7 @@ namespace Gratis.Rendering;
 public static class HoverCardDrawing {
     private const int MaxRows = 4;
     private const uint MotionId = 0xfac31102;
-    private readonly record struct Entry(string Key, string Title, string? Secondary, MarkerCategory? Category,
+    private readonly record struct Entry(string? Key, string Title, string? Secondary, MarkerCategory? Category,
         Classes.MarkerInfo? Marker);
 
     private sealed class Columns {
@@ -42,7 +42,7 @@ public static class HoverCardDrawing {
         _ => 5,
     };
 
-    public static void Draw(string key, string title, string? secondary = null, MarkerCategory? category = null,
+    public static void Draw(string? key, string title, string? secondary = null, MarkerCategory? category = null,
         Classes.MarkerInfo? marker = null) {
         var context = MapDrawContext.Current;
         context.HoverCardFrame = ImGui.GetFrameCount();
@@ -58,7 +58,7 @@ public static class HoverCardDrawing {
             owner = context;
         }
         foreach (var other in queued)
-            if (marker != null ? ReferenceEquals(other.Marker, marker) : other.Key == key)
+            if (marker != null ? ReferenceEquals(other.Marker, marker) : other.Marker == null && other.Key == key)
                 return;
         queued.Add(new(key, title, secondary, category, marker));
     }

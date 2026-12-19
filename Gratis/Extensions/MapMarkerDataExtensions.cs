@@ -22,8 +22,8 @@ public static class MapMarkerDataExtensions {
             && Service.ObjectTable.LocalPlayer is { } player)
             elevation = Rendering.ElevationArrow.Classify(marker.Position.Y, player.Position.Y);
 
-        var position = marker.Position.AsMapVector() * DrawHelpers.GetMapScaleFactor()
-            - DrawHelpers.GetMapOffsetVector() + DrawHelpers.GetMapCenterOffsetVector();
+        var position = DrawHelpers.MapToTexture(
+            marker.Position.AsMapVector() * DrawHelpers.GetMapScaleFactor());
         DrawHelpers.DrawMapMarker(new MarkerInfo {
             Position = position * scale,
             Offset = offset,

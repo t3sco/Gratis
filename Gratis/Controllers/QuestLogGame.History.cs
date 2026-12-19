@@ -67,9 +67,15 @@ public sealed partial class QuestLogGame {
         var offers = ReadTargets(true);
         completed = historyRows.Where(m => completedIds.Contains(m.Row.RowId)).Take(500)
             .Select(m => Summary(m, true)).ToArray();
+        var showLocked = System.SystemConfig.QuestLogShowLocked;
+        if (!showLocked && offers.Count == 0) {
+            offersCapped = false;
+            unaccepted = [];
+            return;
+        }
         var candidates = historyRows.Where(m => !accepted.ContainsKey(m.Row.RowId)
-            && (offers.ContainsKey(m.Row.RowId) || System.SystemConfig.QuestLogShowLocked
-                && !completedIds.Contains(m.Row.RowId))).ToArray();
+            && (offers.ContainsKey(m.Row.RowId) || showLocked && !completedIds.Contains(m.Row.RowId)))
+            .Take(501).ToArray();
         offersCapped = candidates.Length > 500;
         unaccepted = candidates.Take(500).Select(m => Summary(m, offers.ContainsKey(m.Row.RowId),
             offers.GetValueOrDefault(m.Row.RowId))).ToArray();

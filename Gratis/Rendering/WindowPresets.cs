@@ -1,7 +1,6 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
-using System.Text;
 using Gratis.Data;
 
 namespace Gratis.Rendering;
@@ -63,17 +62,7 @@ public sealed class WindowPresetSettings {
     }
 
     public static string CleanName(string? name, int slot) {
-        var text = new StringBuilder();
-        foreach (var c in name ?? "") {
-            if (char.IsControl(c) || char.GetUnicodeCategory(c) == global::System.Globalization.UnicodeCategory.Format)
-                continue;
-            if (text.Length == 40)
-                break;
-            text.Append(c);
-        }
-        if (text.Length > 0 && char.IsHighSurrogate(text[^1]))
-            text.Length--;
-        var result = text.ToString().Trim();
+        var result = SettingsProfileSet.CleanName(name);
         return result.Length == 0 ? $"Preset {slot}" : result;
     }
 

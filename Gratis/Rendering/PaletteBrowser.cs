@@ -119,11 +119,27 @@ public static class PaletteBrowser {
         Math.Clamp(current + horizontal + vertical * columns, 0, Math.Max(0, count - 1));
 
     public static PlaceResult[] Distinct(PlaceResult[] results) {
-        var known = new HashSet<(uint, string, Vector2)>();
-        var zones = new HashSet<(string, string)>();
-        return results.Where(r => r.Place.Kind == PlaceKind.Zone ? zones.Add((r.Place.Name, r.Place.Layer))
-            : r.Place.Kind != PlaceKind.Marker || r.Place.World is not { } world
-                || known.Add((r.Place.MapId, r.Place.SearchName, world))).ToArray();
+        HashSet<(uint, string, Vector2)>? markers = null;
+        HashSet<(string, string)>? zones = null;
+        List<PlaceResult>? distinct = null;
+        for (var i = 0; i < results.Length; i++) {
+            var result = results[i];
+            var place = result.Place;
+            var keep = place.Kind switch {
+                PlaceKind.Zone => (zones ??= []).Add((place.Name, place.Layer)),
+                PlaceKind.Marker when place.World is { } world =>
+                    (markers ??= []).Add((place.MapId, place.SearchName, world)),
+                _ => true,
+            };
+            if (keep) {
+                distinct?.Add(result);
+            }
+            else if (distinct == null) {
+                distinct = new(i);
+                distinct.AddRange(results.AsSpan(0, i));
+            }
+        }
+        return distinct?.ToArray() ?? results;
     }
 
     public static string Name(PlaceResult result, IReadOnlyList<PlaceResult> results) {

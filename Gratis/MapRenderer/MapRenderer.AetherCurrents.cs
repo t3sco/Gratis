@@ -19,8 +19,8 @@ public partial class MapRenderer {
             var point = points[i];
             if (!aetherMarkers.ShouldDraw(point.EObjId)) continue;
             var marker = aetherMarkers.Markers[i];
-            marker.Position = (new Vector2(point.X, point.Z) * DrawHelpers.GetMapScaleFactor()
-                - DrawHelpers.GetMapOffsetVector() + DrawHelpers.GetMapCenterOffsetVector()) * Scale;
+            marker.Position = DrawHelpers.MapToTexture(
+                new Vector2(point.X, point.Z) * DrawHelpers.GetMapScaleFactor()) * Scale;
             marker.Offset = DrawPosition;
             marker.Scale = Scale;
             DrawHelpers.DrawMapMarker(marker);

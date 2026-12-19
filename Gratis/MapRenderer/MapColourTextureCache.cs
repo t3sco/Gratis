@@ -13,22 +13,24 @@ namespace Gratis.MapRenderer;
 
 internal sealed record MapColourPixels(int Width, int Height, byte[] Rgba);
 
+internal readonly record struct MapColourPaths(string Foreground, string? Background = null);
+
 internal sealed class MapColourTextureCache : IDisposable {
     private const int Capacity = 8;
     private const long ByteLimit = 256L * 1024 * 1024;
+    private const int PreparedByteLimit = 64 * 1024 * 1024;
     private readonly object gate = new();
     private readonly record struct Key(string Source, ImTextureID TextureId, MapColourParameters Parameters);
     private readonly Dictionary<Key, Entry> entries = [];
     private readonly HashSet<Task<MapColourPixels>> retired = [];
-    private readonly List<Task<MapColourPixels>> completedRetired = [];
-    private readonly List<Entry> ordered = [];
+    private (Entry? Entry, MapLayerPixels? Pixels) prepared;
     private MapColourParameters parameters = MapColourParameters.Identity;
     private long sequence;
     private bool disposed, failureLogged;
     private long entriesCreated, texturesBuilt;
 
     private sealed class Entry {
-        public Func<MapColourPixels>? Load;
+        public MapColourPaths? Load;
         public required MapColourParameters Parameters;
         public readonly CancellationTokenSource Cancellation = new();
         public Task<MapColourPixels>? Work;
@@ -40,7 +42,7 @@ internal sealed class MapColourTextureCache : IDisposable {
     public MapColourTextureCache() => Service.Framework.Update += Update;
 
     public IDalamudTextureWrap? Get(string source, ImTextureID textureId, MapColourParameters requested,
-        Func<MapColourPixels> load, out bool pending) {
+        MapColourPaths load, out bool pending, MapLayerPixels? pixels = null) {
         pending = false;
         lock (gate) {
             if (disposed)
@@ -57,6 +59,8 @@ internal sealed class MapColourTextureCache : IDisposable {
             if (!entries.TryGetValue(key, out var entry)) {
                 entry = new Entry { Load = load, Parameters = requested };
                 entries.Add(key, entry);
+                if (pixels is not null && pixels.Rgba.LongLength <= PreparedByteLimit)
+                    prepared = (entry, pixels);
                 entriesCreated++;
             }
             entry.Used = ++sequence;
@@ -82,19 +86,19 @@ internal sealed class MapColourTextureCache : IDisposable {
         lock (gate) {
             if (disposed)
                 return;
+            var snapshot = prepared;
+            prepared = default;
             var active = entries.Count > Capacity;
             foreach (var entry in entries.Values)
                 active |= entry.Work is not null || entry.Load is not null && !entry.Failed;
             if (!active && retired.Count == 0 && TextureBytes() <= ByteLimit)
                 return;
-            foreach (var task in retired)
-                if (task.IsCompleted)
-                    completedRetired.Add(task);
-            foreach (var task in completedRetired) {
+            retired.RemoveWhere(static task => {
+                if (!task.IsCompleted)
+                    return false;
                 _ = task.Exception;
-                retired.Remove(task);
-            }
-            completedRetired.Clear();
+                return true;
+            });
             foreach (var entry in entries.Values) {
                 if (entry.Work is not { IsCompleted: true } work)
                     continue;
@@ -135,33 +139,44 @@ internal sealed class MapColourTextureCache : IDisposable {
                 Remove(oldest);
             }
 
-            var running = retired.Count;
+            var available = 2 - retired.Count;
+            if (available <= 0)
+                return;
+            Entry? first = null, second = null;
             foreach (var entry in entries.Values) {
-                if (entry.Work is not null) running++;
-                var index = ordered.Count;
-                while (index > 0 && ordered[index - 1].Used < entry.Used) index--;
-                ordered.Insert(index, entry);
-            }
-            foreach (var entry in ordered) {
-                if (running >= 2)
-                    break;
-                if (entry.Work is not null || entry.Load is null || entry.Failed)
+                if (entry.Work is not null) {
+                    if (--available == 0)
+                        return;
                     continue;
-                var token = entry.Cancellation.Token;
-                var load = entry.Load!;
-                entry.Load = null;
-                entry.Work = Task.Run(() => {
-                    token.ThrowIfCancellationRequested();
-                    var pixels = load();
-                    token.ThrowIfCancellationRequested();
-                    return pixels with {
-                        Rgba = MapColour.Apply(pixels.Rgba, entry.Parameters, cancellationToken: token)
-                    };
-                }, token);
-                running++;
+                }
+                if (entry.Load is null || entry.Failed)
+                    continue;
+                if (first is null || entry.Used > first.Used) {
+                    second = first;
+                    first = entry;
+                }
+                else if (second is null || entry.Used > second.Used)
+                    second = entry;
             }
-            ordered.Clear();
+            if (first is not null)
+                Start(first, snapshot.Entry == first ? snapshot.Pixels : null);
+            if (available > 1 && second is not null)
+                Start(second, snapshot.Entry == second ? snapshot.Pixels : null);
         }
+    }
+
+    private static void Start(Entry entry, MapLayerPixels? pixels) {
+        var token = entry.Cancellation.Token;
+        var paths = entry.Load!.Value;
+        entry.Load = null;
+        entry.Work = Task.Run(() => {
+            token.ThrowIfCancellationRequested();
+            var input = MapRenderer.LoadMapPixels(paths, pixels);
+            token.ThrowIfCancellationRequested();
+            return input with {
+                Rgba = MapColour.Apply(input.Rgba, entry.Parameters, cancellationToken: token)
+            };
+        }, token);
     }
 
     public string Diagnostics() {
@@ -179,6 +194,8 @@ internal sealed class MapColourTextureCache : IDisposable {
 
     private void Remove(Key key) {
         var entry = entries[key];
+        if (prepared.Entry == entry)
+            prepared = default;
         entry.Cancellation.Cancel();
         entry.Cancellation.Dispose();
         if (entry.Work is { } work)

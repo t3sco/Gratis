@@ -30,10 +30,8 @@ public sealed partial class MapAssistance {
         if (open && pending == place && pendingOffer != offer)
             FareChanged();
         var armed = open && pending == place;
-        var message = Message.StartsWith("Confirm ", StringComparison.Ordinal) ? "" : Message;
-        var card = TravelCard(place, place.IsShard ? "Aethernet" : "", message,
-            offer, place.IsShard, armed,
-                open && host.Now > cardCreated);
+        var card = TravelCard(place, place.IsShard ? "Aethernet" : "", travelResult,
+            offer, place.IsShard, armed, open && host.Now > cardCreated);
         var layout = retainedTravelLayout;
         if (open) {
             if (anchorWorld is { } world)

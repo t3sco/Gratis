@@ -11,7 +11,6 @@ namespace Gratis.Rendering;
 
 public sealed class FatePanel {
     private const float PanelWidth = 300;
-    private const float MinimumWidth = 220;
     private static readonly PillProfile BonusChip = new() {
         Padding = new(14, 4), Inset = new(7, 2), Fill = GratisTheme.WarmAccent with { W = .20f },
         Ink = GratisTheme.WarmAccent,
@@ -19,11 +18,9 @@ public sealed class FatePanel {
 
     private readonly List<(uint Id, Vector4 Bounds)> rows = [];
     private IFateListSource? source;
-    private FateListEntry[] sorted = [];
-    private FateListSnapshot? lastSnapshot;
+    private FateListSnapshot displayedSnapshot = FateListSnapshot.Empty;
     private bool swallowEscape, gesture, suspended, requestedOpen, initialized, questWasOpen;
     private int motionEpoch, escapeFrame = -1;
-    private float minimumX;
     private QuestLogLayout corner;
     private bool cornerValid;
     private Vector4 toggle, panel;
@@ -38,7 +35,7 @@ public sealed class FatePanel {
     public Vector4 CloseBounds { get; private set; }
     public Vector4 ListBounds { get; private set; }
     public IReadOnlyList<(uint Id, Vector4 Bounds)> Rows => rows;
-    public IReadOnlyList<FateListEntry> Results => sorted;
+    public IReadOnlyList<FateListEntry> Results => displayedSnapshot.OrderedFates;
     public bool ReservesSpace => !suspended && (IsOpen || Opacity > .001f);
     internal bool ReservePanel => ReservesSpace && corner.ReservePanel;
     public bool CapturesKeyboard => MapDrawContext.Current.Config.IsGratis && swallowEscape;
@@ -82,15 +79,11 @@ public sealed class FatePanel {
             motionEpoch++;
         IsOpen = requestedOpen = swallowEscape = gesture = InputActive = PointerOver = false;
         Opacity = 0;
-        lastSnapshot = null;
-        sorted = [];
+        displayedSnapshot = FateListSnapshot.Empty;
         rows.Clear();
         cornerValid = false;
         toggle = panel = CloseBounds = ListBounds = Vector4.Zero;
     }
-
-    private static bool Over(Vector4 b) => b.Z > b.X && b.W > b.Y
-        && ImGui.IsMouseHoveringRect(new(b.X, b.Y), new(b.Z, b.W), false);
 
     public void Prepare(IMapWindowHost host, Vector2 position, Vector2 size) {
         var context = MapDrawContext.Current;
@@ -105,11 +98,10 @@ public sealed class FatePanel {
         source = context.FateSource;
         var pvp = context.IsPvP;
         suspended = host.Palette?.IsOpen == true || context.Assistance?.PinLayer?.CapturesInput == true;
-        var s = GratisTheme.ChromeScale;
-        corner = QuestLogLayout.ForHost(host, position, size, PanelWidth, out minimumX, out _);
+        corner = QuestLogLayout.ForHost(host, position, size, PanelWidth, out var minimumX, out _);
         cornerValid = true;
         toggle = corner.ToggleAt(ChromeLayout.QuestButtonsShown(context) ? 1 : 0);
-        panel = Place(corner, context, host.Config, s, out var room);
+        panel = corner.BesidePinnedQuestLog(context, host.Config, minimumX, out var room);
         Reason = FateList.Reason(pvp, source);
         if (Reason.Length == 0 && !room)
             Reason = FateList.NoRoomReason;
@@ -127,34 +119,14 @@ public sealed class FatePanel {
             Close();
             swallowEscape = true;
         }
-        PointerOver = !suspended && !popup && (Over(toggle) || IsOpen && Over(panel));
+        PointerOver = !suspended && !popup
+            && (ChromeLayout.IsPointerOver(toggle) || IsOpen && ChromeLayout.IsPointerOver(panel));
         gesture = ImGui.IsAnyMouseDown() && (gesture || PointerOver);
         InputActive = PointerOver || gesture;
         if (PointerOver || IsOpen && !suspended)
             context.Chrome.Reveal(host.Now);
         if (CapturesKeyboard)
             ImGui.SetNextFrameWantCaptureKeyboard(true);
-    }
-
-    private Vector4 Place(in QuestLogLayout layout, MapDrawContext context, MapDrawingConfig config, float scale,
-        out bool room) {
-        var result = layout.Panel;
-        room = true;
-        if (!config.QuestLogPinned || context.QuestLogSource == null || context.IsPvP)
-            return result;
-        var gap = GratisTheme.Gap * scale;
-        var right = result.Z;
-        var quest = context.QuestLog.Bounds;
-        if (quest.Z > quest.X)
-            right = MathF.Min(right, quest.X - gap);
-        var detail = context.QuestLog.DetailBounds;
-        if (detail.Z > detail.X)
-            right = MathF.Min(right, detail.X - gap);
-        if (right >= result.Z)
-            return result;
-        var width = MathF.Min(result.Z - result.X, right - minimumX);
-        room = width >= MinimumWidth * scale;
-        return result with { X = right - MathF.Max(0, width), Z = right };
     }
 
     public void Draw(IMapWindowHost host) {
@@ -237,16 +209,10 @@ public sealed class FatePanel {
         var snapshot = source!.Snapshot;
         var territory = host.Renderer.ViewedTerritoryId;
         var stale = snapshot.TerritoryId != 0 && snapshot.TerritoryId != territory;
-        if (stale) {
-            lastSnapshot = null;
-            sorted = [];
-        }
-        else if (!ReferenceEquals(snapshot, lastSnapshot)) {
-            lastSnapshot = snapshot;
-            sorted = FateList.Sort(snapshot.Fates);
-        }
+        displayedSnapshot = stale ? FateListSnapshot.Empty : snapshot;
+        var results = Results;
         if (ImGui.GetContentRegionAvail().Y >= 96 * s && width >= 90 * s) {
-            DrawHeader(list, start, width, s);
+            DrawHeader(list, start, width, s, results.Count);
             ImGui.SetCursorScreenPos(start + new Vector2(0, 38 * s));
         }
         if (ImGui.GetContentRegionAvail().Y < 40 * s) {
@@ -266,7 +232,7 @@ public sealed class FatePanel {
             var max = min + ImGui.GetWindowSize();
             ListBounds = new(min.X, min.Y, max.X, max.Y);
             UiMotion.Scroll();
-            if (sorted.Length == 0) {
+            if (results.Count == 0) {
                 EmptyState.Draw(stale ? FateList.OtherMapReason : FateList.EmptyText, EmptyFaces.Quest);
                 return;
             }
@@ -276,16 +242,16 @@ public sealed class FatePanel {
             var placeFlag = host.Config.SetFlagOnFateClick;
             var action = HashCode.Combine(source, territory, host.Renderer.ViewedMapId, placeFlag,
                 placeFlag ? context.ContextMenu.Actions?.CurrentFlag : null);
-            for (var i = 0; i < sorted.Length; i++) {
+            for (var i = 0; i < results.Count; i++) {
                 if (i > 0)
                     ImGui.Dummy(new(0, GratisTheme.Gap * s));
-                DrawRow(sorted[i], size, now, s, action);
+                DrawRow(results[i], size, now, s, action);
             }
         }
         finally { ImGui.EndChild(); ImGui.PopStyleVar(2); }
     }
 
-    private void DrawHeader(ImDrawListPtr list, Vector2 start, float width, float s) {
+    private void DrawHeader(ImDrawListPtr list, Vector2 start, float width, float s, int count) {
         var context = MapDrawContext.Current;
         var title = "FATEs";
         float titleWidth;
@@ -293,10 +259,10 @@ public sealed class FatePanel {
             titleWidth = TextDrawing.Measure(title).X;
             TextDrawing.Draw(list, start + new Vector2(2 * s, 7 * s), ImGui.GetColorU32(GratisTheme.Primary), title);
         }
-        if (sorted.Length > 0 && width >= titleWidth + 80 * s)
+        if (count > 0 && width >= titleWidth + 80 * s)
             using (context.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Chip)?.Push())
                 PaletteRowDrawing.Pill(list, start + new Vector2(titleWidth + 12 * s, 6 * s),
-                    sorted.Length.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
+                    count.ToString(global::System.Globalization.CultureInfo.InvariantCulture),
                     GratisTheme.Secondary, s);
         ImGui.SetCursorScreenPos(start + new Vector2(MathF.Max(0, width - 30 * s), 0));
         var close = ChromeControls.IconButton("##fate-close", GratisIcons.X, "", new(30 * s));
@@ -325,7 +291,7 @@ public sealed class FatePanel {
         var focused = ImGui.IsItemFocused();
         if (visible && IsOpen && !ImGui.IsKeyDown(ImGuiKey.Escape)
             && (clicked || focused && ImGui.IsKeyPressed(ImGuiKey.Enter, false))) {
-            if (source != null && lastSnapshot != null && FateList.TryLocate(source, fate, lastSnapshot.TerritoryId, now))
+            if (source != null && FateList.TryLocate(source, fate, displayedSnapshot.TerritoryId, now))
                 Close();
             else
                 context.ContextMenu.Notify("That FATE could not be shown on this map.");

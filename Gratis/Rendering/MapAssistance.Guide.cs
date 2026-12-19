@@ -63,7 +63,7 @@ public sealed partial class MapAssistance {
         return hub;
     }
 
-    private string StartGuide(PlaceEntry shard, string message, bool teleporting) {
+    private TravelResult StartGuide(PlaceEntry shard, bool teleporting) {
         guide = shard;
         guideStarted = Environment.TickCount64 / 1000.0;
         awaitingTeleport = teleporting;
@@ -76,10 +76,10 @@ public sealed partial class MapAssistance {
         GuideLine = "";
         DestinationName = shard.Name;
         RefreshGuideLine(0);
-        return Message = message;
+        return travelResult = teleporting
+            ? new(TravelOutcome.Requested, "Teleporting. Then use the aetheryte and choose this destination.")
+            : new(TravelOutcome.Guiding, "Use the nearest aetheryte and choose this destination.");
     }
-
-    public void ClearGuide() => guide = null;
 
     private void RefreshGuideLine(float distance) {
         var bucket = guideStage == GuideStage.Walk ? (int)MathF.Ceiling(distance / 5) * 5 : 0;
@@ -114,7 +114,7 @@ public sealed partial class MapAssistance {
         if (places.Context.MapId == shard.MapId && shard.World is { } world
             && Vector2.Distance(player, world) <= GuideArriveDistance) {
             guide = null;
-            Message = "You have arrived.";
+            travelResult = new(TravelOutcome.Notice, "You have arrived.");
             return;
         }
         PlaceEntry? best = null;
@@ -207,9 +207,8 @@ public sealed partial class MapAssistance {
             var titleBottom = ImGui.GetCursorScreenPos().Y;
             ImGui.SetCursorScreenPos(start + new Vector2(width - CloseSize * s, 0));
             if (ChromeControls.IconButton("##guide-cancel", GratisIcons.X, "Cancel", new Vector2(CloseSize * s))) {
-                provider.Abort();
-                ClearGuide();
-                Message = "Guide cancelled.";
+                guide = null;
+                travelResult = new(TravelOutcome.Notice, "Guide cancelled.");
             }
             CancelButtonCenter = (ImGui.GetItemRectMin() + ImGui.GetItemRectMax()) / 2;
             ImGui.SetCursorScreenPos(new(start.X, MathF.Max(titleBottom, start.Y + CloseSize * s) + 4 * s));

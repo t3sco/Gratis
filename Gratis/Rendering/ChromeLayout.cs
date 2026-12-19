@@ -110,6 +110,10 @@ public static class ChromeLayout {
 
     public static bool Overlap(Vector4 a, Vector4 b) => a.Z > a.X && a.W > a.Y && b.Z > b.X && b.W > b.Y && a.X < b.Z
         && a.Z > b.X && a.Y < b.W && a.W > b.Y;
+
+    internal static bool IsPointerOver(Vector4 bounds) => bounds.Z > bounds.X && bounds.W > bounds.Y
+        && ImGui.IsMouseHoveringRect(new(bounds.X, bounds.Y), new(bounds.Z, bounds.W), false);
+
     public static Vector4 Resolve(Vector2 min, Vector2 max, Vector2 size, ChromeAnchor anchor,
         IReadOnlyList<Vector4> obstacles, float gap) {
         if (size.X <= 0 || size.Y <= 0 || size.X > max.X - min.X + .01f || size.Y > max.Y - min.Y + .01f)

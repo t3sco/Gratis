@@ -33,24 +33,15 @@ public partial class MapWindow {
             if (place != 0)
                 cardArea = Service.DataManager.GetExcelSheet<PlaceName>().GetRow(place).Name.ExtractText();
         }
-        cardLocation = new(mapData.PlaceNameRegion.Value.Name.ExtractText(), mapData.PlaceName.Value.Name.ExtractText(),
-            cardArea);
-        var compactParts = new global::System.Collections.Generic.List<string>();
+        var region = mapData.PlaceNameRegion.Value.Name.ExtractText();
+        var zone = mapData.PlaceName.Value.Name.ExtractText();
+        cardLocation = new(region, zone, cardArea);
+        const string separator = " - ";
         if (System.SystemConfig.ShowRegionLabel)
-            compactParts.Add(mapData.PlaceNameRegion.Value.Name.ExtractText());
+            subLocationString += separator + region;
         if (System.SystemConfig.ShowMapLabel)
-            compactParts.Add(mapData.PlaceName.Value.Name.ExtractText());
-        compactMapTitle = string.Join(" - ", compactParts);
-
-        if (System.SystemConfig.ShowRegionLabel) {
-            var mapRegionName = mapData.PlaceNameRegion.Value.Name.ExtractText();
-            subLocationString += $" - {mapRegionName}";
-        }
-
-        if (System.SystemConfig.ShowMapLabel) {
-            var mapName = mapData.PlaceName.Value.Name.ExtractText();
-            subLocationString += $" - {mapName}";
-        }
+            subLocationString += separator + zone;
+        compactMapTitle = subLocationString.Length == 0 ? "" : subLocationString[separator.Length..];
 
         if (AgentMap.Instance()->SelectedMapId == AgentMap.Instance()->CurrentMapId) {
             if (TerritoryInfo.Instance()->AreaPlaceNameId is not 0 && System.SystemConfig.ShowAreaLabel) {

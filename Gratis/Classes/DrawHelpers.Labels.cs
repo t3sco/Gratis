@@ -67,13 +67,8 @@ public static partial class DrawHelpers {
         if (!LabelLayout.Place(ref position, size, MapDrawContext.Current.Config.HideOverlappingLabels,
                 text.GetHashCode() | 1))
             return;
-        var list = ImGui.GetWindowDrawList();
-        for (var x = -1; x <= 1; x++)
-            for (var y = -1; y <= 1; y++)
-                if (x != 0 || y != 0)
-                    TextDrawing.Draw(list, position + new Vector2(x, y), ImGui.GetColorU32(new Vector4(0, 0, 0, .9f)),
-                        text, pixels: pixels);
-        TextDrawing.Draw(list, position, ImGui.GetColorU32(MapDrawContext.Current.Config.MapLabelColor), text,
-            pixels: pixels);
+        TextDrawing.DrawOutlined(ImGui.GetWindowDrawList(), position,
+            ImGui.GetColorU32(MapDrawContext.Current.Config.MapLabelColor), ImGui.GetColorU32(new Vector4(0, 0, 0, .9f)),
+            text, pixels);
     }
 }

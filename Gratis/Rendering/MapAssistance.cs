@@ -11,10 +11,8 @@ using Dalamud.Bindings.ImGui;
 
 namespace Gratis.Rendering;
 
-public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlaces places, Func<bool> canTravel,
-    Action save, Func<string>? blockedReason = null) {
-    public ITravelProvider Provider => available ? provider : NullTravelProvider.Instance;
-
+public sealed partial class MapAssistance(Func<bool> canGuide, ITravelPlaces places, Func<bool> canTravel,
+    Func<string>? blockedReason = null) {
     public ITravelPlaces Places => places;
 
     private bool inputActive;
@@ -28,7 +26,8 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
     internal bool BlocksMapInput(bool dragging) => dragging
         ? PinLayer?.CapturesInput == true || LocationMenuDrawing.CapturesKeyboard : InputActive;
 
-    public string Message { get; private set; } = "";
+    private TravelResult travelResult;
+    public string Message => travelResult.Message;
 
     public string DestinationName { get; private set; } = "";
 
@@ -47,7 +46,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
 
     private Vector2? anchorWorld;
 
-    private bool TravelReady => !MapDrawContext.Current.IsPvP && !playerMoving && canTravel() && !provider.IsBusy;
+    private bool TravelReady => !MapDrawContext.Current.IsPvP && !playerMoving && canTravel();
 
     public string UnavailableReason {
         get {
@@ -57,7 +56,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
                 return "Stop moving to teleport";
             if (!canTravel())
                 return blockedReason?.Invoke() ?? "Teleport unavailable";
-            return provider.IsBusy ? "Already travelling" : "";
+            return "";
         }
     }
 
@@ -74,7 +73,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         return canOffer ? OfferReason(offer) : "Guidance is unavailable now.";
     }
 
-    private bool available;
+    private bool guideAvailable;
 
     private readonly List<(Vector2 Min, Vector2 Max)> panelBounds = [];
 
@@ -109,7 +108,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
             ResetMapTravel();
         travelView = view;
         if (MapDrawContext.Current.IsPvP) {
-            InputActive = available = false;
+            InputActive = guideAvailable = false;
             PinLayer?.SuspendInput();
             return;
         }
@@ -124,12 +123,12 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         }
         InputActive |= PinLayer?.CapturesInput == true;
         places.Refresh();
-        available = provider.Available;
+        guideAvailable = canGuide();
         TickGuide();
     }
 
     public bool CanOffer(PlaceEntry place) => TravelReady && MapDrawContext.Current.Config.TravelActions
-        && place.Kind == PlaceKind.Aetheryte && places.Access(place).Attuned && (!place.IsShard || available);
+        && place.Kind == PlaceKind.Aetheryte && places.Access(place).Attuned && (!place.IsShard || guideAvailable);
 
     private PlaceEntry? FindTransport(Classes.MarkerInfo marker, string title) =>
         AetheryteAttunement.Find(places.Entries, MarkerIcon.Family(marker), marker.DataId ?? 0, places.Context.MapId)
@@ -159,7 +158,7 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         if (!CanOffer(place))
             return;
         pending = null;
-        Message = "";
+        travelResult = default;
         hovered = place;
         anchor = markerCenter;
         anchorWorld = null;
@@ -168,38 +167,38 @@ public sealed partial class MapAssistance(ITravelProvider provider, ITravelPlace
         contextTarget = null;
     }
 
-    public string Request(PlaceEntry place, bool confirmed = false) {
+    public TravelResult Request(PlaceEntry place, bool confirmed = false) {
         if (MapDrawContext.Current.IsPvP) {
             pending = null;
-            return Message = "Travel unavailable in PvP";
+            return travelResult = new(TravelOutcome.Notice, "Travel unavailable in PvP");
         }
         if (confirmed && pending != place)
             return FareChanged();
         var offered = confirmed ? pendingOffer : OfferFor(place);
         places.Refresh();
         if (!CanOffer(place))
-            return Message = "Travel is unavailable now.";
+            return travelResult = new(TravelOutcome.Notice, "Travel is unavailable now.");
         var current = OfferFor(place);
         if (offered != current)
             return FareChanged();
         var unavailable = OfferReason(current);
         if (current is not { } offer || unavailable.Length > 0)
-            return Message = unavailable;
+            return travelResult = new(TravelOutcome.Notice, unavailable);
         if (offer.Destination.IsShard) {
             pending = null;
-            return StartGuide(place, "Use the nearest aetheryte and choose this destination.", false);
+            return StartGuide(place, false);
         }
-        Message = places.Teleport(offer.Destination, confirmed, requireQuote: place.IsShard);
-        pending = Message.StartsWith("Confirm ", StringComparison.Ordinal) ? place : null;
+        travelResult = places.Teleport(offer.Destination, confirmed, requireQuote: place.IsShard);
+        pending = travelResult.Outcome == TravelOutcome.Confirm ? place : null;
         pendingOffer = offer;
-        if (place.IsShard && Message.StartsWith("Teleport requested", StringComparison.Ordinal))
-            return StartGuide(place, "Teleporting. Then use the aetheryte and choose this destination.", true);
-        return Message;
+        if (place.IsShard && travelResult.Outcome == TravelOutcome.Requested)
+            return StartGuide(place, true);
+        return travelResult;
     }
 
-    private string FareChanged() {
+    private TravelResult FareChanged() {
         pending = null;
-        return Message = TeleportFare.Changed;
+        return travelResult = TeleportFare.Changed;
     }
 
     public static string Route(PlaceEntry place) => place.Subtitle + " > " + place.Name;

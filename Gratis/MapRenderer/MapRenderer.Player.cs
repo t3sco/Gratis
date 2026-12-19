@@ -24,8 +24,7 @@ public partial class MapRenderer {
 
         if (Service.ObjectTable.LocalPlayer is { } localPlayer) {
             var motion = Rendering.MapDrawContext.Current.Motion;
-            var texturePosition = localPlayer.GetMapPosition() - DrawHelpers.GetMapOffsetVector()
-                + DrawHelpers.GetMapCenterOffsetVector();
+            var texturePosition = DrawHelpers.MapToTexture(localPlayer.GetMapPosition());
             var now = ImGui.GetTime();
             var windowOrigin = ImGui.GetWindowPos() + DrawPosition;
             if (Rendering.MapMotion.Enabled && System.SystemConfig.Motion.PlayerTrail)

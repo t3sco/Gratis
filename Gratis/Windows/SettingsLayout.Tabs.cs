@@ -43,69 +43,78 @@ public sealed partial class SettingsLayout {
         "##tab-changelog"];
     private static readonly string[] SubTabIds = ["##subtab-0", "##subtab-1", "##subtab-2", "##subtab-3", "##subtab-4"];
 
-    private static readonly Dictionary<string, (int Tab, int Sub)> Homes = new(StringComparer.Ordinal) {
-        ["Appearance/Profiles"] = (AppearanceTab, Sub.Look),
-        ["Appearance/Quick setup"] = (AppearanceTab, Sub.Look),
-        ["Appearance/Style"] = (AppearanceTab, Sub.Look),
-        ["Appearance/Gratis style"] = (AppearanceTab, Sub.Look),
-        ["Appearance/Frame effects"] = (AppearanceTab, Sub.FrameGlass),
-        ["Appearance/Edge feather"] = (AppearanceTab, Sub.FrameGlass),
-        ["Appearance/Conic ring"] = (AppearanceTab, Sub.FrameGlass),
-        ["Appearance/Glass surfaces"] = (AppearanceTab, Sub.FrameGlass),
-        ["Appearance/Map recolour"] = (AppearanceTab, Sub.MapColour),
-        ["Appearance/Classic frame"] = (AppearanceTab, Sub.Classic),
+    private static class GroupPlacements {
+        public static readonly Dictionary<string, (int Tab, int Sub, int Rank)> ByKey = Create();
 
-        ["Map/Viewport"] = (MapTab, Sub.View),
-        ["Map/Zoom"] = (MapTab, Sub.View),
-        ["Map/On open"] = (MapTab, Sub.View),
-        ["Map/Zone changes"] = (MapTab, Sub.View),
-        ["Map/Map links"] = (MapTab, Sub.View),
-        ["Map/Map labels"] = (MapTab, Sub.View),
-        ["Map/Travel"] = (MapTab, Sub.Places),
-        ["Map/Place search"] = (MapTab, Sub.Places),
-        ["Map/Spotlight"] = (MapTab, Sub.Places),
-        ["Map/Measure"] = (MapTab, Sub.Places),
-        ["Map/Edge pointers"] = (MapTab, Sub.Places),
-        ["Map/Quest Log"] = (MapTab, Sub.QuestTools),
-        ["Map/Journal replacement"] = (MapTab, Sub.QuestTools),
-        ["Map/Aethernet"] = (MapTab, Sub.Places),
-        ["Map/Window"] = (ControlsTab, Sub.Window),
+        private static Dictionary<string, (int Tab, int Sub, int Rank)> Create() {
+            var groups = new Dictionary<string, (int, int, int)>(StringComparer.Ordinal);
+            void AddRanked(string key, int tab, int sub) => groups.Add(key, (tab, sub, groups.Count));
 
-        ["Markers/Pins and notes"] = (MapTab, Sub.Markers),
-        ["Markers/Visibility and interaction"] = (MapTab, Sub.Markers),
-        ["Markers/Game icon scale"] = (MapTab, Sub.Markers),
-        ["Markers/Legacy zoom scale"] = (MapTab, Sub.Markers),
-        ["Markers/Marker colours and size"] = (MapTab, Sub.Markers),
-        ["Markers/Player"] = (MapTab, Sub.Markers),
-        ["Markers/Gratis player"] = (MapTab, Sub.Markers),
-        ["Markers/Classic cone"] = (MapTab, Sub.Markers),
-        ["Markers/Radar and areas"] = (MapTab, Sub.Markers),
+            AddRanked("Appearance/Profiles", AppearanceTab, Sub.Look);
+            AddRanked("Appearance/Quick setup", AppearanceTab, Sub.Look);
+            AddRanked("Appearance/Style", AppearanceTab, Sub.Look);
+            AddRanked("Appearance/Gratis style", AppearanceTab, Sub.Look);
+            AddRanked("Appearance/Classic frame", AppearanceTab, Sub.Classic);
+            AddRanked("Appearance/Map recolour", AppearanceTab, Sub.MapColour);
+            AddRanked("Appearance/Frame effects", AppearanceTab, Sub.FrameGlass);
+            AddRanked("Appearance/Glass surfaces", AppearanceTab, Sub.FrameGlass);
+            AddRanked("Appearance/Edge feather", AppearanceTab, Sub.FrameGlass);
+            AddRanked("Appearance/Conic ring", AppearanceTab, Sub.FrameGlass);
 
-        ["Filters/Categories in the list"] = (MapTab, Sub.Filters),
-        ["Filters/Lenses"] = (MapTab, Sub.Filters),
+            AddRanked("Map/Viewport", MapTab, Sub.View);
+            AddRanked("Map/Zoom", MapTab, Sub.View);
+            AddRanked("Map/Map labels", MapTab, Sub.View);
+            AddRanked("Map/Zone changes", MapTab, Sub.View);
+            AddRanked("Map/On open", MapTab, Sub.View);
+            AddRanked("Map/Place search", MapTab, Sub.Places);
+            AddRanked("Map/Travel", MapTab, Sub.Places);
+            AddRanked("Map/Map links", MapTab, Sub.View);
+            AddRanked("Map/Window", ControlsTab, Sub.Window);
+            AddRanked("Map/Spotlight", MapTab, Sub.Places);
+            AddRanked("Map/Edge pointers", MapTab, Sub.Places);
+            AddRanked("Map/Measure", MapTab, Sub.Places);
 
-        ["Chrome & motion/Map opacity"] = (ControlsTab, Sub.Visibility),
-        ["Chrome & motion/Chrome visibility"] = (ControlsTab, Sub.Visibility),
-        ["Chrome & motion/Toolbar visibility"] = (ControlsTab, Sub.Visibility),
-        ["Chrome & motion/Chrome layout"] = (ControlsTab, Sub.Layout),
-        ["Chrome & motion/Gratis toolbar"] = (ControlsTab, Sub.Layout),
-        ["Chrome & motion/Classic toolbar"] = (ControlsTab, Sub.Layout),
-        ["Chrome & motion/Hover cards"] = (ControlsTab, Sub.Layout),
-        ["Chrome & motion/Title"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Gratis title"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Classic title"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Coordinates"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Gratis coordinates"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Classic coordinates"] = (ControlsTab, Sub.Cards),
-        ["Chrome & motion/Motion"] = (ControlsTab, Sub.Motion),
-        ["Chrome & motion/Arrival notices"] = (ControlsTab, Sub.Motion),
-        ["Chrome & motion/Extras"] = (AdvancedTab, 0),
+            AddRanked("Markers/Visibility and interaction", MapTab, Sub.Markers);
+            AddRanked("Markers/Game icon scale", MapTab, Sub.Markers);
+            AddRanked("Markers/Marker colours and size", MapTab, Sub.Markers);
+            AddRanked("Markers/Legacy zoom scale", MapTab, Sub.Markers);
+            AddRanked("Markers/Player", MapTab, Sub.Markers);
+            AddRanked("Markers/Gratis player", MapTab, Sub.Markers);
+            AddRanked("Markers/Pins and notes", MapTab, Sub.Markers);
 
-        ["Advanced/Window behaviour"] = (ControlsTab, Sub.Window),
-        ["Advanced/Native window"] = (AdvancedTab, 0),
-        ["Advanced/Map backdrop"] = (AdvancedTab, 0),
-        ["Advanced/Diagnostics"] = (AdvancedTab, 0),
-    };
+            AddRanked("Chrome & motion/Map opacity", ControlsTab, Sub.Visibility);
+            AddRanked("Chrome & motion/Chrome visibility", ControlsTab, Sub.Visibility);
+            AddRanked("Chrome & motion/Toolbar visibility", ControlsTab, Sub.Visibility);
+            AddRanked("Chrome & motion/Gratis toolbar", ControlsTab, Sub.Layout);
+            AddRanked("Chrome & motion/Classic toolbar", ControlsTab, Sub.Layout);
+            AddRanked("Chrome & motion/Title", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Gratis title", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Classic title", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Coordinates", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Gratis coordinates", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Classic coordinates", ControlsTab, Sub.Cards);
+            AddRanked("Chrome & motion/Chrome layout", ControlsTab, Sub.Layout);
+            AddRanked("Chrome & motion/Hover cards", ControlsTab, Sub.Layout);
+            AddRanked("Chrome & motion/Motion", ControlsTab, Sub.Motion);
+            AddRanked("Chrome & motion/Arrival notices", ControlsTab, Sub.Motion);
+            AddRanked("Chrome & motion/Extras", AdvancedTab, 0);
+
+            AddRanked("Filters/Categories in the list", MapTab, Sub.Filters);
+            AddRanked("Filters/Lenses", MapTab, Sub.Filters);
+
+            AddRanked("Advanced/Window behaviour", ControlsTab, Sub.Window);
+            AddRanked("Advanced/Native window", AdvancedTab, 0);
+            AddRanked("Advanced/Map backdrop", AdvancedTab, 0);
+            AddRanked("Advanced/Diagnostics", AdvancedTab, 0);
+
+            groups.Add("Map/Quest Log", (MapTab, Sub.QuestTools, int.MaxValue));
+            groups.Add("Map/Journal replacement", (MapTab, Sub.QuestTools, int.MaxValue));
+            groups.Add("Map/Aethernet", (MapTab, Sub.Places, int.MaxValue));
+            groups.Add("Markers/Classic cone", (MapTab, Sub.Markers, int.MaxValue));
+            groups.Add("Markers/Radar and areas", (MapTab, Sub.Markers, int.MaxValue));
+            return groups;
+        }
+    }
 
     internal static (int Tab, int Sub) SectionHome(string section) => section switch {
         "Appearance" => (AppearanceTab, Sub.Look),
@@ -119,11 +128,20 @@ public sealed partial class SettingsLayout {
         _ => (AdvancedTab, 0),
     };
 
-    internal static (int Tab, int Sub) Home(string section, string group) =>
-        Homes.TryGetValue(section + "/" + group, out var home) ? home : SectionHome(section);
+    private static (int Tab, int Sub, int Rank) GroupPlacement(string section, string group) {
+        if (GroupPlacements.ByKey.TryGetValue(section + "/" + group, out var placement))
+            return placement;
+        var home = SectionHome(section);
+        return (home.Tab, home.Sub, int.MaxValue);
+    }
 
-    internal static bool HasHome(string section, string group) => Homes.ContainsKey(section + "/" + group);
-    internal static IReadOnlyCollection<string> HomeKeys => Homes.Keys;
+    internal static (int Tab, int Sub) Home(string section, string group) {
+        var placement = GroupPlacement(section, group);
+        return (placement.Tab, placement.Sub);
+    }
+
+    internal static bool HasHome(string section, string group) => GroupPlacements.ByKey.ContainsKey(section + "/" + group);
+    internal static IReadOnlyCollection<string> HomeKeys => GroupPlacements.ByKey.Keys;
 
     public int SelectedTab;
     private readonly int[] chosenSubTab = new int[Tabs.Length];

@@ -34,17 +34,15 @@ public sealed unsafe class AethernetMapArt : IAethernetMapSource, IDisposable {
         try {
             IDalamudTextureWrap? original;
             string source;
-            Func<Gratis.MapRenderer.MapColourPixels> load;
+            Gratis.MapRenderer.MapColourPaths load;
             AethernetMapState state;
             if (OpenInAgent(mapId, ref path) is { Length: > 0 } background) {
-                var foreground = path;
-                state = Blended(background, foreground, out original);
-                source = background + "|" + foreground;
-                load = () => Gratis.MapRenderer.MapRenderer.LoadMapPixels(foreground, background);
+                source = background + "|" + path;
+                state = Blended(source, background, path, out original);
+                load = new(path, background);
             }
             else {
-                var file = path;
-                var shared = Service.TextureProvider.GetFromGame(file);
+                var shared = Service.TextureProvider.GetFromGame(path);
                 original = null;
                 state = AethernetMapState.Loading;
                 if (shared.TryGetWrap(out var wrap, out var error)) {
@@ -53,8 +51,8 @@ public sealed unsafe class AethernetMapArt : IAethernetMapSource, IDisposable {
                 }
                 else if (error is not null)
                     state = AethernetMapState.Unavailable;
-                source = file;
-                load = () => Gratis.MapRenderer.MapRenderer.LoadMapPixels(file);
+                source = path;
+                load = new(path);
             }
             if (state == AethernetMapState.Ready && (original is null || original.Handle == default || original.Width < 16
                 || original.Height < 16))
@@ -90,9 +88,8 @@ public sealed unsafe class AethernetMapArt : IAethernetMapSource, IDisposable {
         return $"{agent->SelectedMapBgPath.ToString()}.tex";
     }
 
-    private AethernetMapState Blended(string background, string foreground, out IDalamudTextureWrap? texture) {
+    private AethernetMapState Blended(string key, string background, string foreground, out IDalamudTextureWrap? texture) {
         texture = null;
-        var key = background + "|" + foreground;
         if (!blends.TryGetValue(key, out var blend)) {
             blends[key] = blend = new Blend();
             blend.Work = Task.Run(() => Gratis.MapRenderer.MapRenderer.BlendPixels(background, foreground));

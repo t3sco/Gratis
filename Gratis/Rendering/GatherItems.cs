@@ -12,12 +12,11 @@ public static class GatherItems {
         var names = new List<string>(8);
         var seen = new HashSet<uint>();
         foreach (var slot in slots) {
-            if (slot.ItemId == 0 || slot.Hidden)
+            if (slot.ItemId == 0 || slot.Hidden || !seen.Add(slot.ItemId))
                 continue;
             if (nameOf(slot.ItemId) is not { Length: > 0 } name)
                 return null;
-            if (seen.Add(slot.ItemId))
-                names.Add(name);
+            names.Add(name);
         }
         return names.Count == 0 ? null : names.ToArray();
     }

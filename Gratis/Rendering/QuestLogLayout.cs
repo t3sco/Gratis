@@ -4,6 +4,8 @@ using System.Numerics;
 namespace Gratis.Rendering;
 
 public readonly record struct QuestLogLayout(Vector4 Toggle, Vector4 Panel, bool Compact) {
+    private const float MinimumAdjacentPanelWidth = 220;
+
     public Vector4 Detail { get; init; }
     public bool DetailOverlay { get; init; }
     internal bool ReservePanel { get; init; }
@@ -42,6 +44,27 @@ public readonly record struct QuestLogLayout(Vector4 Toggle, Vector4 Panel, bool
     internal Vector4 ToggleAt(int index) {
         var shift = index * (Panel.Y - Toggle.Y);
         return Toggle with { X = Toggle.X - shift, Z = Toggle.Z - shift };
+    }
+
+    internal Vector4 BesidePinnedQuestLog(MapDrawContext context, MapDrawingConfig config, float minimumX,
+        out bool room) {
+        room = true;
+        if (!config.QuestLogPinned || context.QuestLogSource == null || context.IsPvP)
+            return Panel;
+        var scale = GratisTheme.ChromeScale;
+        var gap = GratisTheme.Gap * scale;
+        var right = Panel.Z;
+        var quest = context.QuestLog.Bounds;
+        if (quest.Z > quest.X)
+            right = MathF.Min(right, quest.X - gap);
+        var detail = context.QuestLog.DetailBounds;
+        if (detail.Z > detail.X)
+            right = MathF.Min(right, detail.X - gap);
+        if (right >= Panel.Z)
+            return Panel;
+        var width = MathF.Min(Panel.Z - Panel.X, right - minimumX);
+        room = width >= MinimumAdjacentPanelWidth * scale;
+        return Panel with { X = right - MathF.Max(0, width), Z = right };
     }
 
     public static QuestLogLayout Resolve(Vector2 min, Vector2 max, float top, float width, float scale) {

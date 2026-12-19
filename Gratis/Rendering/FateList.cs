@@ -11,8 +11,14 @@ public enum FateListState { Preparing, Running, Ending }
 public sealed record FateListEntry(uint Id, string Name, int Level, FateListState State, int Progress, bool Bonus,
     long EndsAt, Vector2 World, float Distance, uint IconId);
 
-public sealed record FateListSnapshot(int Revision, IReadOnlyList<FateListEntry> Fates, uint TerritoryId = 0) {
-    public static readonly FateListSnapshot Empty = new(0, []);
+public sealed class FateListSnapshot(IReadOnlyList<FateListEntry> fates, uint territoryId = 0) {
+    public static readonly FateListSnapshot Empty = new([]);
+
+    private IReadOnlyList<FateListEntry>? orderedFates;
+
+    public IReadOnlyList<FateListEntry> Fates { get; } = fates;
+    public uint TerritoryId { get; } = territoryId;
+    public IReadOnlyList<FateListEntry> OrderedFates => orderedFates ??= FateList.Sort(Fates);
 }
 
 public interface IFateListSource {

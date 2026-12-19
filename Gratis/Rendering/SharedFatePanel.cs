@@ -11,7 +11,6 @@ namespace Gratis.Rendering;
 
 public sealed class SharedFatePanel {
     private const float PanelWidth = 300;
-    private const float MinimumWidth = 220;
     private const float CardHeight = 62;
     private static readonly PillProfile MaxChip = new() {
         Padding = new(14, 4), Inset = new(7, 2), Fill = GratisTheme.WarmAccent with { W = .20f },
@@ -26,7 +25,6 @@ public sealed class SharedFatePanel {
     private SharedFateSnapshot snapshot = SharedFateSnapshot.Empty;
     private bool swallowEscape, gesture, suspended, requestedOpen, initialized, questWasOpen, fateWasOpen, userTab;
     private int motionEpoch, escapeFrame = -1;
-    private float minimumX;
     private QuestLogLayout corner;
     private bool cornerValid;
     private Vector4 toggle, panel;
@@ -93,9 +91,6 @@ public sealed class SharedFatePanel {
         Array.Clear(tabBounds);
     }
 
-    private static bool Over(Vector4 b) => b.Z > b.X && b.W > b.Y
-        && ImGui.IsMouseHoveringRect(new(b.X, b.Y), new(b.Z, b.W), false);
-
     public void Prepare(IMapWindowHost host, Vector2 position, Vector2 size) {
         var context = MapDrawContext.Current;
         if (!initialized)
@@ -108,16 +103,15 @@ public sealed class SharedFatePanel {
         }
         source = context.SharedFateSource;
         suspended = host.Palette?.IsOpen == true || context.Assistance?.PinLayer?.CapturesInput == true;
-        corner = QuestLogLayout.ForHost(host, position, size, PanelWidth, out minimumX, out var safeWidth);
+        corner = QuestLogLayout.ForHost(host, position, size, PanelWidth, out var minimumX, out var safeWidth);
         if (!ChromeLayout.SharedFateButtonFits(context, safeWidth)) {
             OnClose();
             Reason = "";
             return;
         }
-        var s = GratisTheme.ChromeScale;
         cornerValid = true;
         toggle = corner.ToggleAt(ChromeLayout.CornerButtons(context, safeWidth) - 1);
-        panel = Place(corner, context, host.Config, s, out var room);
+        panel = corner.BesidePinnedQuestLog(context, host.Config, minimumX, out var room);
         Reason = SharedFateList.Reason(context.IsPvP, source);
         if (Reason.Length == 0 && !room)
             Reason = SharedFateList.NoRoomReason;
@@ -137,34 +131,14 @@ public sealed class SharedFatePanel {
             Close();
             swallowEscape = true;
         }
-        PointerOver = !suspended && !popup && (Over(toggle) || IsOpen && Over(panel));
+        PointerOver = !suspended && !popup
+            && (ChromeLayout.IsPointerOver(toggle) || IsOpen && ChromeLayout.IsPointerOver(panel));
         gesture = ImGui.IsAnyMouseDown() && (gesture || PointerOver);
         InputActive = PointerOver || gesture;
         if (PointerOver || IsOpen && !suspended)
             context.Chrome.Reveal(host.Now);
         if (CapturesKeyboard)
             ImGui.SetNextFrameWantCaptureKeyboard(true);
-    }
-
-    private Vector4 Place(in QuestLogLayout layout, MapDrawContext context, MapDrawingConfig config, float scale,
-        out bool room) {
-        var result = layout.Panel;
-        room = true;
-        if (!config.QuestLogPinned || context.QuestLogSource == null || context.IsPvP)
-            return result;
-        var gap = GratisTheme.Gap * scale;
-        var right = result.Z;
-        var quest = context.QuestLog.Bounds;
-        if (quest.Z > quest.X)
-            right = MathF.Min(right, quest.X - gap);
-        var detail = context.QuestLog.DetailBounds;
-        if (detail.Z > detail.X)
-            right = MathF.Min(right, detail.X - gap);
-        if (right >= result.Z)
-            return result;
-        var width = MathF.Min(result.Z - result.X, right - minimumX);
-        room = width >= MinimumWidth * scale;
-        return result with { X = right - MathF.Max(0, width), Z = right };
     }
 
     public void Draw(IMapWindowHost host) {

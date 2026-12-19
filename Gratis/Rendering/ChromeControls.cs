@@ -75,13 +75,17 @@ public static partial class ChromeControls {
         return clicked;
     }
 
+    internal static bool TooltipRequested(bool allowDisabled = false, bool keyboardFocus = false) {
+        var focused = keyboardFocus || ImGui.IsItemFocused() && ImGui.GetIO().NavVisible;
+        return ImGui.IsItemHovered(allowDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None) || focused;
+    }
+
     public static void Tooltip(string label, string? shortcut = null, float? scale = null,
         Vector4? windowBounds = null, string? meta = null, HintRow[]? rows = null, bool allowDisabled = false,
         bool keyboardFocus = false, Vector4? avoid = null) {
         if (label.Length == 0 && meta == null && rows == null)
             return;
-        var focused = keyboardFocus || ImGui.IsItemFocused() && ImGui.GetIO().NavVisible;
-        if (!ImGui.IsItemHovered(allowDisabled ? ImGuiHoveredFlags.AllowWhenDisabled : ImGuiHoveredFlags.None) && !focused)
+        if (!TooltipRequested(allowDisabled, keyboardFocus))
             return;
         var min = ImGui.GetItemRectMin();
         var max = ImGui.GetItemRectMax();

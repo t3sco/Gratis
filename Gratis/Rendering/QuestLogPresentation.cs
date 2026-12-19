@@ -18,7 +18,6 @@ internal sealed class QuestLogPresentation {
     }
 
     private QuestLogSnapshot? snapshot;
-    private int revision;
     private CultureInfo? culture;
     private readonly Dictionary<uint, QuestLogQuest> quests = [];
     private readonly Dictionary<QuestLogQuest, Text> texts = new(ReferenceEqualityComparer.Instance);
@@ -26,28 +25,20 @@ internal sealed class QuestLogPresentation {
     private string? query;
     private QuestLogTab tab;
     private bool showLocked;
-    public uint ScenarioId { get; private set; }
+    public uint ScenarioId => snapshot?.CurrentScenarioQuestId ?? 0;
     public QuestLogQuest[] Filtered { get; private set; } = [];
     public (QuestBucket Bucket, QuestLogQuest[] Quests)[] Groups { get; private set; } = [];
 
     public void Update(QuestLogSnapshot next) {
         var currentCulture = CultureInfo.CurrentCulture;
-        if (ReferenceEquals(snapshot, next) && revision == next.Revision && ReferenceEquals(culture, currentCulture)
+        if (ReferenceEquals(snapshot, next) && ReferenceEquals(culture, currentCulture)
             && currentCulture.IsReadOnly && currentCulture.NumberFormat.IsReadOnly)
             return;
         snapshot = next;
-        revision = next.Revision;
         culture = currentCulture;
         query = null;
         quests.Clear();
         texts.Clear();
-        ScenarioId = 0;
-        if (next.CurrentScenario.Length > 0)
-            foreach (var quest in next.Quests)
-                if (quest.Bucket == QuestBucket.Scenario && quest.Name == next.CurrentScenario) {
-                    ScenarioId = quest.RowId;
-                    break;
-                }
         indexed = false;
     }
 

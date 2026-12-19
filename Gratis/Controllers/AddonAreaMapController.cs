@@ -36,12 +36,16 @@ public unsafe class AddonAreaMapController : IDisposable {
     }
 
     private void AddonAreaMapListener(IFramework framework) {
+        var suppress = System.SystemConfig.SuppressNativeMapOpenSound;
+        if (!sound.NeedsUpdate(suppress))
+            return;
+
         var addonAreaMap = Service.GameGui.GetAddonByName<AddonAreaMap>("AreaMap");
 
         if (addonAreaMap is null)
             return;
 
-        ApplySound(addonAreaMap, System.SystemConfig.SuppressNativeMapOpenSound);
+        ApplySound(addonAreaMap, suppress);
     }
 
     private void ApplySound(AddonAreaMap* addon, bool suppress) {

@@ -91,7 +91,7 @@ internal sealed class PerfCommand : IDisposable {
     private void SampleFrame() {
         var scale = 1000.0 / Stopwatch.Frequency;
         var window = BenchmarkProbe.Counters[(int)BenchmarkSection.Window];
-        var drawn = window.Calls - lastWindowCalls;
+        var drawn = window.Calls - lastWindowCalls == 1;
         var gc0 = GC.CollectionCount(0);
         var gc1 = GC.CollectionCount(1);
         var gc2 = GC.CollectionCount(2);
@@ -102,29 +102,30 @@ internal sealed class PerfCommand : IDisposable {
         var ms = (window.Ticks - lastWindowTicks) * scale;
         lastWindowTicks = window.Ticks;
         lastWindowCalls = window.Calls;
-        var deltas = new (string Name, double Self, long Calls)[SectionCount];
+        var first = phase == Phase.Total;
+        var slow = ms > SlowMs;
+        var bucket = drawn && !first ? (slow ? slowSelf : fastSelf) : null;
+        var deltas = drawn && ms > (first ? worstFirstMs : worstMs)
+            ? new (BenchmarkSection Section, double Self, long Calls)[SectionCount] : null;
         for (var i = 0; i < SectionCount; i++) {
             var counter = BenchmarkProbe.Counters[i];
-            deltas[i] = (((BenchmarkSection)i).ToString(), (counter.SelfTicks - lastSelf[i]) * scale,
-                counter.Calls - lastCalls[i]);
+            var self = (counter.SelfTicks - lastSelf[i]) * scale;
+            if (bucket is not null) bucket[i] += self;
+            if (deltas is not null) deltas[i] = ((BenchmarkSection)i, self, counter.Calls - lastCalls[i]);
             lastSelf[i] = counter.SelfTicks;
             lastCalls[i] = counter.Calls;
         }
-        if (drawn != 1)
+        if (!drawn)
             return;
-        (phase == Phase.Total ? totalFrameMs : detailFrameMs).Add(ms);
-        if (phase == Phase.Detail) {
-            var bucket = ms > SlowMs ? slowSelf : fastSelf;
-            for (var i = 0; i < SectionCount; i++)
-                bucket[i] += deltas[i].Self;
-            if (ms > SlowMs) slowFrames++;
+        (first ? totalFrameMs : detailFrameMs).Add(ms);
+        if (bucket is not null) {
+            if (slow) slowFrames++;
             else fastFrames++;
         }
-        var first = phase == Phase.Total;
-        if (first ? ms <= worstFirstMs : ms <= worstMs)
+        if (deltas is null)
             return;
-        var parts = string.Join(", ", deltas.Where(d => d.Calls > 0 && d.Name != nameof(BenchmarkSection.Window))
-            .OrderByDescending(d => d.Self).Take(5).Select(d => $"{d.Name} {d.Self:0.00}ms x{d.Calls}"));
+        var parts = string.Join(", ", deltas.Where(d => d.Calls > 0 && d.Section != BenchmarkSection.Window)
+            .OrderByDescending(d => d.Self).Take(5).Select(d => $"{d.Section} {d.Self:0.00}ms x{d.Calls}"));
         if (first) {
             worstFirstMs = ms;
             worstFirstParts = parts;

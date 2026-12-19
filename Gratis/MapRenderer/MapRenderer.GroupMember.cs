@@ -21,10 +21,8 @@ public unsafe partial class MapRenderer {
 
             DrawHelpers.DrawMapMarker(new MarkerInfo {
                 Source = Rendering.MapMarkerSource.Party,
-                Position = (new Vector2(partyMember.Position.X, partyMember.Position.Z)
-                    * DrawHelpers.GetMapScaleFactor() - DrawHelpers.GetMapOffsetVector()
-                    + DrawHelpers.GetMapCenterOffsetVector())
-                    * Scale,
+                Position = DrawHelpers.MapToTexture(new Vector2(partyMember.Position.X, partyMember.Position.Z)
+                    * DrawHelpers.GetMapScaleFactor()) * Scale,
                 Offset = DrawPosition,
                 Scale = Scale,
                 IconId = 60421,
@@ -57,10 +55,8 @@ public unsafe partial class MapRenderer {
 
             DrawHelpers.DrawMapMarker(new MarkerInfo {
                 Source = Rendering.MapMarkerSource.Alliance,
-                Position = (new Vector2(allianceMember.Position.X, allianceMember.Position.Z)
-                    * DrawHelpers.GetMapScaleFactor() - DrawHelpers.GetMapOffsetVector()
-                    + DrawHelpers.GetMapCenterOffsetVector())
-                    * Scale,
+                Position = DrawHelpers.MapToTexture(new Vector2(allianceMember.Position.X, allianceMember.Position.Z)
+                    * DrawHelpers.GetMapScaleFactor()) * Scale,
                 Offset = DrawPosition,
                 Scale = Scale,
                 IconId = 60403,

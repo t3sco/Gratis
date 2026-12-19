@@ -93,16 +93,11 @@ public sealed partial class MapRendererFrame(IMapRendererHost host) {
     public void FollowPlayer(Vector2 position) {
         followPlayerPosition = position;
         followTargetOffset = host.CoordinateOffset(position);
-        if (Spotlight.OwnsViewport)
+        if (Spotlight.OwnsViewport || host.Config.IsGratis && host.Config.FollowReturnToPlayer)
             return;
-        if (host.Config.IsGratis && host.Config.FollowReturnToPlayer) {
-            followTargetOffset = host.CoordinateOffset(followPlayerPosition);
-            return;
-        }
         host.Config.Motion ??= new MotionSettings();
         if (!wasFollowing || !host.Config.ClampToMap)
             followZoomOffset = Vector2.Zero;
-        followTargetOffset = host.CoordinateOffset(position);
         if (!MapMotion.Enabled || !host.Config.Motion.EaseFollow)
             WriteOffset(followTargetOffset + followZoomOffset);
     }

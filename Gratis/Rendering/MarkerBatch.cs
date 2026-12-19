@@ -16,7 +16,7 @@ public sealed class MarkerBatch {
         public MarkerInfo Marker;
         public Vector2 Center, HalfSize;
         public MarkerCategory Category;
-        public bool Protected, Clusterable;
+        public bool Clusterable;
         public int Root, Count, Next, Tail, CellNext;
     }
     private Entry[] entries = new Entry[4096];
@@ -68,19 +68,27 @@ public sealed class MarkerBatch {
             return true;
         if (count == entries.Length)
             Array.Resize(ref entries, count * 2);
-        var keep = !ZoneAreaStyle.IsZoneArea(marker)
+        var zone = ZoneAreaStyle.IsZoneArea(marker);
+        var keep = !zone
             && (MarkerRelevance.IsProtected(marker) || MapDrawContext.Current.Spotlight?.Matches(marker) == true);
-        entries[count] = new Entry {
+        ref var entry = ref entries[count];
+        entry = new Entry {
             Marker = marker, Center = marker.Position + marker.Offset,
-            HalfSize = keep ? MarkerVisual.HalfSize(marker) : Vector2.Zero,
-            Category = FlatMarkerDrawing.Category(marker), Protected = keep,
-            Clusterable = !keep && !ZoneAreaStyle.IsZoneArea(marker) && MapDrawContext.Current.Config.Markers.Declutter
+            Category = FlatMarkerDrawing.Category(marker),
+            Clusterable = !keep && !zone && MapDrawContext.Current.Config.Markers.Declutter
                 && MapDrawContext.Current.Visibility.State(MarkerVisibility.Group(marker),
                     MarkerVisibility.IsPriority(marker)) == MarkerVisibilityState.Normal,
             Root = count, Count = 1, Next = -1, Tail = count, CellNext = -1,
         };
-        if (keep)
+        if (keep) {
+            entry.HalfSize = MarkerVisual.HalfSize(marker);
+            var cell = ((int)MathF.Floor(entry.Center.X / protectedSpacing),
+                (int)MathF.Floor(entry.Center.Y / protectedSpacing));
+            entry.CellNext = protectedCells.TryGetValue(cell, out var head) ? head : -1;
+            protectedCells[cell] = count;
+            maximumProtectedHalfSize = Vector2.Max(maximumProtectedHalfSize, entry.HalfSize);
             Protected++;
+        }
         count++;
         return true;
     }
@@ -91,19 +99,8 @@ public sealed class MarkerBatch {
         var square = spacing * spacing;
         for (var i = 0; i < count; i++) {
             ref var entry = ref entries[i];
-            if (!entry.Protected)
-                continue;
-            var cell = ((int)MathF.Floor(entry.Center.X / protectedSpacing),
-                (int)MathF.Floor(entry.Center.Y / protectedSpacing));
-            entry.CellNext = protectedCells.TryGetValue(cell, out var head) ? head : -1;
-            protectedCells[cell] = i;
-            maximumProtectedHalfSize = Vector2.Max(maximumProtectedHalfSize, entry.HalfSize);
-            Representatives++;
-        }
-        for (var i = 0; i < count; i++) {
-            ref var entry = ref entries[i];
             if (!entry.Clusterable) {
-                if (!entry.Protected) Representatives++;
+                Representatives++;
                 continue;
             }
             var x = (int)MathF.Floor(entry.Center.X / spacing);

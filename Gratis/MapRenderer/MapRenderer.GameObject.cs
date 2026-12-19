@@ -110,9 +110,7 @@ public partial class MapRenderer {
             || obj is IBattleNpc npc && Rendering.GameObjectMarkers.IsDummy(npc.NameId));
         DrawHelpers.DrawMapMarker(new MarkerInfo {
             Source = Rendering.MapMarkerSource.ObjectTable,
-            Position = (obj.GetMapPosition() - DrawHelpers.GetMapOffsetVector()
-                + DrawHelpers.GetMapCenterOffsetVector())
-                * Scale,
+            Position = DrawHelpers.MapToTexture(obj.GetMapPosition()) * Scale,
             Offset = DrawPosition,
             Scale = Scale,
             IconFamily = obj.ObjectKind switch {
@@ -137,9 +135,7 @@ public partial class MapRenderer {
 
     private void DrawRadar(IPlayerCharacter gameObjectCenter) {
         var position = ImGui.GetWindowPos() + DrawPosition
-            + (gameObjectCenter.GetMapPosition() - DrawHelpers.GetMapOffsetVector()
-                + DrawHelpers.GetMapCenterOffsetVector())
-            * Scale;
+            + DrawHelpers.MapToTexture(gameObjectCenter.GetMapPosition()) * Scale;
 
         ImGui.GetWindowDrawList().AddCircleFilled(position, 150.0f * Scale,
             ImGui.GetColorU32(System.SystemConfig.RadarColor));

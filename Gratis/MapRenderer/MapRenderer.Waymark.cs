@@ -20,9 +20,8 @@ public partial class MapRenderer {
 
         for (var index = 0; index < 8; index++) {
             if (markerSpan[index] is { Active: true } marker) {
-                var markerPosition = new Vector2(marker.X, marker.Z) / 1000.0f * DrawHelpers.GetMapScaleFactor()
-                    - DrawHelpers.GetMapOffsetVector()
-                    + DrawHelpers.GetMapCenterOffsetVector();
+                var markerPosition = DrawHelpers.MapToTexture(
+                    new Vector2(marker.X, marker.Z) / 1000.0f * DrawHelpers.GetMapScaleFactor());
 
                 DrawHelpers.DrawMapMarker(new MarkerInfo {
                     Source = Rendering.MapMarkerSource.NativeWaymark,

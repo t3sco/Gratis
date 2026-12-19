@@ -437,14 +437,7 @@ public sealed partial class SettingsLayout {
         if (advancedSeen != advanced.Count)
             throw new InvalidOperationException("Advanced settings not in the catalog: "
                 + string.Join(", ", advanced.Except(entries.Select(e => e.Path))));
-        return entries.OrderBy(GroupRank).ToArray();
-    }
-
-    private static int GroupRank(SettingsEntry entry) => GroupRank(entry.Section, entry.Group);
-
-    private static int GroupRank(string section, string group) {
-        var rank = Array.IndexOf(GroupPriority, $"{section}/{group}");
-        return rank < 0 ? GroupPriority.Length : rank;
+        return entries.OrderBy(entry => GroupPlacement(entry.Section, entry.Group).Rank).ToArray();
     }
 
     private static SettingsPreset[]? presetCache;
@@ -452,21 +445,4 @@ public sealed partial class SettingsLayout {
     private static SettingsMultiSelect[]? multiSelectCache;
     public static SettingsMultiSelect[] MultiSelects =>
         multiSelectCache ?? throw new InvalidOperationException("The catalog is not built.");
-
-    private static readonly string[] GroupPriority = [
-        "Appearance/Profiles", "Appearance/Quick setup", "Appearance/Style", "Appearance/Gratis style", "Appearance/Classic frame", "Appearance/Map recolour",
-        "Appearance/Frame effects", "Appearance/Glass surfaces", "Appearance/Edge feather", "Appearance/Conic ring",
-        "Map/Viewport", "Map/Zoom", "Map/Map labels", "Map/Zone changes", "Map/On open", "Map/Place search",
-        "Map/Travel", "Map/Map links", "Map/Window", "Map/Spotlight", "Map/Edge pointers", "Map/Measure",
-        "Markers/Visibility and interaction", "Markers/Game icon scale", "Markers/Marker colours and size",
-        "Markers/Legacy zoom scale", "Markers/Player", "Markers/Gratis player", "Markers/Pins and notes",
-        "Chrome & motion/Map opacity", "Chrome & motion/Chrome visibility", "Chrome & motion/Toolbar visibility",
-        "Chrome & motion/Gratis toolbar", "Chrome & motion/Classic toolbar", "Chrome & motion/Title",
-        "Chrome & motion/Gratis title", "Chrome & motion/Classic title", "Chrome & motion/Coordinates",
-        "Chrome & motion/Gratis coordinates", "Chrome & motion/Classic coordinates", "Chrome & motion/Chrome layout",
-        "Chrome & motion/Hover cards", "Chrome & motion/Motion", "Chrome & motion/Arrival notices",
-        "Chrome & motion/Extras",
-        "Filters/Categories in the list", "Filters/Lenses",
-        "Advanced/Window behaviour", "Advanced/Native window", "Advanced/Map backdrop", "Advanced/Diagnostics",
-    ];
 }

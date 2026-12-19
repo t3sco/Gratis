@@ -26,7 +26,7 @@ public sealed partial class PlaceIndexGame {
             if (entry is null)
                 unresolvedAttunement++;
         }
-        return entry is not null && access.TryGetValue(entry.AetheryteId, out var state) ? state.Attuned : null;
+        return entry is not null && catalog.Access.TryGetValue(entry.AetheryteId, out var state) ? state.Attuned : null;
     }
 
     public string AttunementDiagnostics() =>

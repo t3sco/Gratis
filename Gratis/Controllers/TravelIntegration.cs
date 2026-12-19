@@ -14,7 +14,7 @@ internal sealed class TravelPlacesAdapter : ITravelPlaces {
     public PlaceSearchContext Context => Source.Context;
     public PlaceAccess Access(PlaceEntry place) => Source.Access(place);
     public void Refresh() => Source.Refresh();
-    public string Teleport(PlaceEntry place, bool confirmed, bool requireQuote = false) =>
+    public TravelResult Teleport(PlaceEntry place, bool confirmed, bool requireQuote = false) =>
         teleportService.Request(place, confirmed, Source, requireQuote: requireQuote);
     public void Show(PlaceEntry place) => Source.Show(place);
 }
@@ -25,10 +25,8 @@ internal sealed class TravelIntegration {
     public MapAssistance Ui { get; }
 
     private TravelIntegration() {
-        MapAssistance? ui = null;
-        var provider = new GuidedTravelProvider(() => !Service.ClientState.IsPvP, () => ui?.ClearGuide());
-        Ui = ui = new MapAssistance(provider, new TravelPlacesAdapter(), GameTeleportService.CanTeleport, SystemConfig.Save,
-            GameTeleportService.BlockedReason);
+        Ui = new MapAssistance(() => !Service.ClientState.IsPvP, new TravelPlacesAdapter(),
+            GameTeleportService.CanTeleport, GameTeleportService.BlockedReason);
         Ui.PinLayer = new PinOverlay(new PinStore(() => System.SystemConfig, () => {
             SystemConfig.Save();
             System.MapWindow.PlacePalette.Invalidate();

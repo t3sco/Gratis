@@ -1,3 +1,6 @@
+using System;
+using System.Threading.Tasks;
+
 namespace Gratis.Rendering;
 
 internal sealed record MapLayerPixels(int Width, int Height, byte[] Rgba);
@@ -12,11 +15,22 @@ internal static class MapLayerBlend {
         if (!Valid(background) || background.Width != foreground.Width || background.Height != foreground.Height)
             return foreground;
         var pixels = (byte[])background.Rgba.Clone();
-        global::System.Threading.Tasks.Parallel.For(0, pixels.Length / 4, i => {
-            var offset = i * 4;
-            for (var channel = 0; channel < 3; channel++)
-                pixels[offset + channel] = (byte)(pixels[offset + channel] * foreground.Rgba[offset + channel] / 255);
+        const int rowsPerBatch = 4;
+        var stride = background.Width * 4;
+        var batches = (background.Height + rowsPerBatch - 1) / rowsPerBatch;
+        Parallel.For(0, batches, batch => {
+            var first = batch * rowsPerBatch;
+            var end = Math.Min(first + rowsPerBatch, background.Height);
+            MultiplyRgb(pixels, foreground.Rgba, first * stride, end * stride);
         });
         return new(background.Width, background.Height, pixels);
+    }
+
+    internal static void MultiplyRgb(byte[] bg, byte[] fg, int start, int end) {
+        for (var i = start; i < end; i += 4) {
+            bg[i] = (byte)(bg[i] * fg[i] / 255);
+            bg[i + 1] = (byte)(bg[i + 1] * fg[i + 1] / 255);
+            bg[i + 2] = (byte)(bg[i + 2] * fg[i + 2] / 255);
+        }
     }
 }

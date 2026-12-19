@@ -89,8 +89,7 @@ public partial class MapRenderer {
             if (slot < 0 || slot >= Service.ObjectTable.Length
                 || Service.ObjectTable[slot] is not IBattleNpc npc || npc.EntityId != entityId
                 || !IsEnemy(npc, player.Position)) continue;
-            var position = (npc.GetMapPosition() - DrawHelpers.GetMapOffsetVector()
-                + DrawHelpers.GetMapCenterOffsetVector()) * Scale;
+            var position = DrawHelpers.MapToTexture(npc.GetMapPosition()) * Scale;
             if (position.X < 0 || position.Y < 0 || position.X > 2048 * Scale || position.Y > 2048 * Scale) continue;
             var center = ImGui.GetWindowPos() + DrawPosition + position;
             var extent = new Vector2((context.Config.IsGratis && engaged ? 10 : 5) * context.GlobalScale);

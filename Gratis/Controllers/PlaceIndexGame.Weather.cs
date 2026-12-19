@@ -9,7 +9,6 @@ namespace Gratis.Controllers;
 public sealed partial class PlaceIndexGame {
     private uint weatherTerritory;
     private long weatherWindow = -1;
-    private (byte Rate, uint WeatherId)[] weatherRates = [];
     private uint currentWeather, nextWeather;
     private long nextWeatherAt;
 
@@ -27,11 +26,10 @@ public sealed partial class PlaceIndexGame {
                 var territory = Service.DataManager.GetExcelSheet<TerritoryType>().GetRowOrDefault(territoryId);
                 if (territory is not { } t || t.IndividualWeather.RowId != 0 || t.WeatherRate.RowId == 0) return "";
                 var rate = t.WeatherRate.Value;
-                var rows = new List<(byte, uint)>();
-                for (var i = 0; i < rate.Rate.Count; i++) rows.Add((rate.Rate[i], rate.Weather[i].RowId));
-                weatherRates = rows.ToArray();
-                currentWeather = WeatherForecast.Pick(weatherRates, WeatherForecast.Target(now));
-                if (WeatherForecast.NextChange(weatherRates, now) is { } change) {
+                var rows = new (byte Rate, uint WeatherId)[rate.Rate.Count];
+                for (var i = 0; i < rows.Length; i++) rows[i] = (rate.Rate[i], rate.Weather[i].RowId);
+                currentWeather = WeatherForecast.Pick(rows, WeatherForecast.Target(now));
+                if (WeatherForecast.NextChange(rows, now) is { } change) {
                     nextWeather = change.Weather;
                     nextWeatherAt = change.At;
                 }

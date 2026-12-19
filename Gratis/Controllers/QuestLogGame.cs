@@ -33,8 +33,8 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
 
     public QuestLogGame() => Service.Framework.Update += Update;
 
-    private void Publish(QuestLogStatus status, QuestLogQuest[]? quests = null, string scenario = "") =>
-        Volatile.Write(ref snapshot, new(++revision, status, quests ?? [], scenario, progress, character) {
+    private void Publish(QuestLogStatus status, QuestLogQuest[]? quests = null, uint scenarioQuestId = 0) =>
+        Volatile.Write(ref snapshot, new(++revision, status, quests ?? [], scenarioQuestId, progress, character) {
             Completed = status == QuestLogStatus.Ready ? completed : [],
             Unaccepted = status == QuestLogStatus.Ready ? unaccepted : [],
             HistoryLoading = historyIndex < historyRows.Length,
@@ -160,7 +160,7 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
                 progressExpansion = current.Expansion;
                 nextProgress = now + 15000;
             }
-            Publish(QuestLogStatus.Ready, quests, scenario?.Name ?? "");
+            Publish(QuestLogStatus.Ready, quests, scenario?.RowId ?? 0);
             loggedFailure = false;
         }
         catch (Exception error) {

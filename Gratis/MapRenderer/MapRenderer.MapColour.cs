@@ -19,8 +19,9 @@ public unsafe partial class MapRenderer {
             + $"gc0/1/2={GC.CollectionCount(0)}/{GC.CollectionCount(1)}/{GC.CollectionCount(2)} " + mapColours.Diagnostics();
     }
 
-    private void DrawColouredMapImage(IDalamudTextureWrap original, string source, Func<MapColourPixels> load) {
-        var coloured = ColourFor(mapColours, source, original, load, out var pending);
+    private void DrawColouredMapImage(IDalamudTextureWrap original, string source, MapColourPaths load,
+        MapLayerPixels? prepared = null) {
+        var coloured = ColourFor(mapColours, source, original, load, out var pending, prepared);
         var tint = coloured is null ? default : new DrawTexture(coloured.Handle, coloured.Size);
         var image = MapTerrain.Display(new(original.Handle, original.Size), tint, pending, System.SystemConfig.IsGratis);
         terrainTrace.Display(original.Size, image, tint, pending);
@@ -29,9 +30,17 @@ public unsafe partial class MapRenderer {
     }
 
     internal static IDalamudTextureWrap? ColourFor(MapColourTextureCache cache, string source, IDalamudTextureWrap original,
-        Func<MapColourPixels> load, out bool pending) {
+        MapColourPaths load, out bool pending, MapLayerPixels? prepared = null) {
         var settings = System.SystemConfig.MapColour ??= new MapColourSettings();
-        return cache.Get(source, original.Handle, settings.Parameters, load, out pending);
+        return cache.Get(source, original.Handle, settings.Parameters, load, out pending, prepared);
+    }
+
+    internal static MapColourPixels LoadMapPixels(MapColourPaths paths, MapLayerPixels? prepared) {
+        if (prepared is not null && paths.Background is { } background
+            && Service.TextureSubstitutionProvider.GetSubstitutedPath(paths.Foreground) == paths.Foreground
+            && Service.TextureSubstitutionProvider.GetSubstitutedPath(background) == background)
+            return new(prepared.Width, prepared.Height, prepared.Rgba);
+        return LoadMapPixels(paths.Foreground, paths.Background);
     }
 
     internal static MapColourPixels LoadMapPixels(string foregroundPath, string? backgroundPath = null) {
@@ -45,11 +54,7 @@ public unsafe partial class MapRenderer {
         var bg = background.GetRgbaImageData();
         if (background.Header.Width != foreground.Header.Width || background.Header.Height != foreground.Header.Height)
             throw new InvalidOperationException("Map layer dimensions differ.");
-        for (var i = 0; i < bg.Length; i += 4) {
-            bg[i] = (byte)(bg[i] * fg[i] / 255);
-            bg[i + 1] = (byte)(bg[i + 1] * fg[i + 1] / 255);
-            bg[i + 2] = (byte)(bg[i + 2] * fg[i + 2] / 255);
-        }
+        MapLayerBlend.MultiplyRgb(bg, fg, 0, bg.Length);
         return new MapColourPixels(background.Header.Width, background.Header.Height, bg);
     }
 }

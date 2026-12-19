@@ -11,11 +11,13 @@ public static class MarkerVisual {
     public static bool UseFlatMarker(MarkerInfo marker) => !ZoneAreaStyle.IsZoneArea(marker)
         && (UseFlatIcons || MapDrawContext.Current.Config.IsGratis && PlayerDrawing.IsPlayerMarker(marker));
 
-    public static float FlatSize(MarkerInfo marker) {
+    internal static (float Size, Vector2 Extent, Vector2 HitHalf) FlatGeometry(MarkerInfo marker) {
         var context = MapDrawContext.Current;
-        return context.Config.FlatMarkerSize * (context.Config.IconScale / .5f)
-            * context.GlobalScale * Scale(marker)
-            * (MarkerVisibility.IsPriority(marker) ? 1.18f : 1);
+        var priority = MarkerVisibility.IsPriority(marker);
+        var size = context.Config.FlatMarkerSize * (context.Config.IconScale / .5f)
+            * context.GlobalScale * Scale(marker) * (priority ? 1.18f : 1);
+        var extent = size * .6f + 3 * context.GlobalScale;
+        return (size, new Vector2(extent), new Vector2(MathF.Max(extent, (priority ? 12 : 8) * context.GlobalScale)));
     }
 
     public static float Scale(MarkerInfo marker) {
@@ -51,20 +53,15 @@ public static class MarkerVisual {
     }
 
     public static Vector2 HalfSize(MarkerInfo marker) {
+        if (UseFlatMarker(marker))
+            return FlatGeometry(marker).HitHalf;
         var context = MapDrawContext.Current;
-        var config = context.Config;
+        var padding = new Vector2(2 * context.GlobalScale);
+        if (ZoneAreaStyle.IsZoneArea(marker))
+            return ZoneAreaStyle.Size(context, marker) / 2 + padding;
         var scale = Scale(marker);
-        if (UseFlatMarker(marker)) {
-            var size = FlatSize(marker);
-            return new Vector2(MathF.Max(size * .6f + 3 * context.GlobalScale,
-                (MarkerVisibility.IsPriority(marker) ? 12 : 8) * context.GlobalScale));
-        }
-        var iconScale = config.IconScale;
         if (marker.IconId is 60401 or 60402)
             scale *= 2;
-        if (DrawHelpers.IsRegionIcon(marker.IconId))
-            return ZoneAreaStyle.Size(context, marker) / 2 + new Vector2(2 * context.GlobalScale);
-        return context.GetIcon(marker.IconId).Size * scale * iconScale / 2
-            + new Vector2(2 * context.GlobalScale);
+        return context.GetIcon(marker.IconId).Size * scale * context.Config.IconScale / 2 + padding;
     }
 }

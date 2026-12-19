@@ -93,9 +93,7 @@ public sealed class SettingsPreset {
             foreach (var (path, value) in choice.Values) {
                 var entry = entries.FirstOrDefault(e => e.Path == path)
                     ?? throw new InvalidOperationException($"Preset {definition.Id} names an unknown setting: {path}");
-                Expression member = parameter;
-                foreach (var name in path.Split('.'))
-                    member = Expression.Field(member, name);
+                var member = entry.FieldAccess(parameter);
                 if (value.GetType() != member.Type)
                     throw new InvalidOperationException(
                         $"Preset {definition.Id} sets {path} to a {value.GetType().Name}, but it is a {member.Type.Name}.");

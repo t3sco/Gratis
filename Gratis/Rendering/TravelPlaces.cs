@@ -9,6 +9,6 @@ public interface ITravelPlaces {
     PlaceSearchContext Context { get; }
     void Refresh();
     PlaceAccess Access(PlaceEntry place);
-    string Teleport(PlaceEntry place, bool confirmed, bool requireQuote = false);
+    TravelResult Teleport(PlaceEntry place, bool confirmed, bool requireQuote = false);
     void Show(PlaceEntry place);
 }

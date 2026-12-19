@@ -1,3 +1,4 @@
+using System;
 using System.Numerics;
 #if GRATIS_PREVIEW
 using ImGuiNET;
@@ -60,7 +61,10 @@ public static partial class DrawHelpers {
         }
     }
 
-    private static string hoverTextKey = "", hoverTextTitle = "", hoverTextBody = "";
+    private readonly record struct HoverTextKey(uint Scope, uint Icon, MarkerType Type, uint? ObjectiveId,
+        uint? DataId, int X, int Y);
+    private static HoverTextKey? hoverTextKey;
+    private static string hoverTextTitle = "", hoverTextBody = "";
     private static double hoverTextAt;
 
     private static unsafe void DrawTooltip(MarkerInfo marker) {
@@ -86,34 +90,38 @@ public static partial class DrawHelpers {
                 ? MapDrawContext.Current.GetChromeFont(14 * MapDrawContext.Current.GlobalScale, ChromeFontRole.Body)?.Push()
                 : null;
             if (MapDrawContext.Current.Config.IsGratis && MapDrawContext.Current.Config.HoverCardStyle == 0) {
-                string key, title, body;
+                string title, body;
                 using (BenchmarkProbe.Measure(BenchmarkSection.HoverText)) {
-                    key = FlatMarkerDrawing.Key(marker);
-                    var now = ImGui.GetTime();
-                    var cacheX = (int)global::System.MathF.Round(marker.Position.X);
-                    var cacheY = (int)global::System.MathF.Round(marker.Position.Y);
-                    var cacheKey = $"{key}@{cacheX},{cacheY}";
-                    if (marker.Source != Rendering.MapMarkerSource.ObjectTable && cacheKey == hoverTextKey
-                        && now - hoverTextAt < .25) {
-                        title = hoverTextTitle;
-                        body = hoverTextBody;
+                    if (PlayerDrawing.IsPlayerMarker(marker)) {
+                        title = marker.PrimaryText?.Invoke() ?? "";
+                        body = marker.FateProgress?.Text ?? marker.SecondaryText?.Invoke() ?? "";
                     }
                     else {
-                        title = marker.PrimaryText?.Invoke() ?? "";
-                        var label = FlatMarkerDrawing.Label(marker);
-                        var secondary = marker.FateProgress?.Text ?? marker.SecondaryText?.Invoke();
-                        body = PlayerDrawing.IsPlayerMarker(marker) ? secondary ?? ""
-                            : string.IsNullOrWhiteSpace(secondary) ? label
-                            : NamesCategory(secondary, label) ? secondary : $"{label}\n{secondary}";
-                        hoverTextKey = cacheKey;
-                        hoverTextAt = now;
-                        hoverTextTitle = title;
-                        hoverTextBody = body;
+                        var cacheKey = new HoverTextKey(ImGui.GetID("flat-marker"), marker.IconId, marker.MarkerType,
+                            marker.ObjectiveId, marker.DataId, (int)global::System.MathF.Round(marker.Position.X),
+                            (int)global::System.MathF.Round(marker.Position.Y));
+                        var now = ImGui.GetTime();
+                        if (marker.Source != Rendering.MapMarkerSource.ObjectTable && cacheKey == hoverTextKey
+                            && now - hoverTextAt < .25) {
+                            title = hoverTextTitle;
+                            body = hoverTextBody;
+                        }
+                        else {
+                            title = marker.PrimaryText?.Invoke() ?? "";
+                            var label = FlatMarkerDrawing.Label(marker);
+                            var secondary = marker.FateProgress?.Text ?? marker.SecondaryText?.Invoke();
+                            body = string.IsNullOrWhiteSpace(secondary) ? label
+                                : NamesCategory(secondary, label) ? secondary : $"{label}\n{secondary}";
+                            hoverTextKey = cacheKey;
+                            hoverTextAt = now;
+                            hoverTextTitle = title;
+                            hoverTextBody = body;
+                        }
                     }
                 }
                 if (title.Length > 0)
                     using (BenchmarkProbe.Measure(BenchmarkSection.HoverQueue))
-                        HoverCardDrawing.Draw(key, title, body, FlatMarkerDrawing.Category(marker), marker);
+                        HoverCardDrawing.Draw(null, title, body, FlatMarkerDrawing.Category(marker), marker);
                 return;
             }
             if (marker.PrimaryText?.Invoke() is { Length: > 0 } primaryText) {
@@ -147,8 +155,10 @@ public static partial class DrawHelpers {
     }
 
     private static bool NamesCategory(string secondary, string label) {
-        foreach (var part in label.Split(" / "))
-            if (secondary.Contains(part, global::System.StringComparison.OrdinalIgnoreCase))
+        var text = secondary.AsSpan();
+        var category = label.AsSpan();
+        foreach (var part in category.Split(" / "))
+            if (text.Contains(category[part], StringComparison.OrdinalIgnoreCase))
                 return true;
         return false;
     }

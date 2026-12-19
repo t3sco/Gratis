@@ -49,30 +49,20 @@ public static class FlatMarkerDrawing {
         return config.IsGratis ? MapColour.MarkerColour(color, MapDrawContext.Current.ActiveColourPreset) : color;
     }
 
-    internal static string Key(MarkerInfo marker) =>
-        $"{ImGui.GetID("flat-marker")}/{marker.IconId}/{(int)marker.MarkerType}/{marker.ObjectiveId}/{marker.DataId}";
-
-    private static float Size(MarkerInfo marker) {
-        return MarkerVisual.FlatSize(marker);
-    }
-
-    internal static bool FitsFeather(MarkerInfo marker) =>
-        MapShape.ContainsSymbol(marker.Position + marker.Offset + ImGui.GetWindowPos(),
-            new Vector2(Size(marker) * .6f + 3 * MapDrawContext.Current.GlobalScale));
-
     public static bool Draw(MarkerInfo marker) {
         var context = MapDrawContext.Current;
         var config = context.Config;
-        var size = Size(marker);
+        var (size, extent, hitHalf) = MarkerVisual.FlatGeometry(marker);
         var center = marker.Position + marker.Offset + ImGui.GetWindowPos();
-        var extent = new Vector2(size * .6f + 3 * context.GlobalScale);
-        if (!MapShape.Contains(center - extent) || !MapShape.Contains(center + extent)
-            || !MapShape.Contains(center + new Vector2(extent.X, -extent.Y))
-            || !MapShape.Contains(center + new Vector2(-extent.X, extent.Y)))
+        var fits = MapShape.FeatherWidth > 0
+            ? MapShape.ContainsSymbol(center, extent)
+            : MapShape.Contains(center - extent) && MapShape.Contains(center + extent)
+                && MapShape.Contains(center + new Vector2(extent.X, -extent.Y))
+                && MapShape.Contains(center + new Vector2(-extent.X, extent.Y));
+        if (!fits)
             return false;
-        var hitRadius = MarkerVisual.HalfSize(marker).X;
-        ImGui.SetCursorScreenPos(center - new Vector2(hitRadius));
-        ImGui.Dummy(new Vector2(hitRadius * 2));
+        ImGui.SetCursorScreenPos(center - hitHalf);
+        ImGui.Dummy(hitHalf * 2);
         var identity = unchecked((uint)global::System.HashCode.Combine(ImGui.GetID("flat-marker"), marker.IconId,
             marker.MarkerType, marker.ObjectiveId, marker.DataId));
         var hover = UiMotion.Hover(identity, ImGui.IsItemHovered());

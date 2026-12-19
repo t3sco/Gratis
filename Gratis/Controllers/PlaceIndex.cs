@@ -51,6 +51,43 @@ public sealed record PlaceEntry(string Id, PlaceKind Kind, string Name, string S
     public bool IsShard => Kind == PlaceKind.Aetheryte && HubId != 0 && HubId != AetheryteId;
 }
 
+internal sealed class LivePlaceCatalog {
+    private Dictionary<uint, PlaceAccess> access = [];
+    private Dictionary<uint, PlaceAccess> pending = [];
+    public IReadOnlyDictionary<uint, PlaceAccess> Access => access;
+    public PlaceEntry[] Entries { get; private set; } = [];
+    public int Revision { get; private set; }
+    public int SearchRevision { get; private set; }
+
+    public Dictionary<uint, PlaceAccess> BeginRefresh() {
+        pending.Clear();
+        return pending;
+    }
+
+    public void Publish(PlaceEntry[] entries) {
+        if (!Entries.AsSpan().SequenceEqual(entries) || !SameAccess())
+            SearchRevision++;
+        Entries = entries;
+        (access, pending) = (pending, access);
+        Revision++;
+    }
+
+    private bool SameAccess() {
+        if (pending.Count != access.Count)
+            return false;
+        foreach (var (id, value) in pending)
+            if (!access.TryGetValue(id, out var previous) || previous != value)
+                return false;
+        return true;
+    }
+
+    public void ClearEntries() {
+        Entries = [];
+        SearchRevision++;
+        Revision++;
+    }
+}
+
 public sealed class PlaceIndex : IDisposable {
     private PlaceEntry[] entries = [];
     private readonly CancellationTokenSource cancellation = new();
@@ -149,9 +186,16 @@ public static class PlaceSearch {
         bool showUnattuned = true, bool currentMapMarkersOnly = true) {
         if (NearestPlaces.Parse(query, out var nearest))
             return NearestPlaces.Find(entries, nearest, context, access, showUnattuned);
+        return Matches(entries, query, scope, context, recent, access, showUnattuned, currentMapMarkersOnly)
+            .OrderByDescending(result => result.Score).ThenBy(result => result.Place.SearchName, StringComparer.Ordinal)
+            .ThenBy(result => result.Place.Id, StringComparer.Ordinal).ToArray();
+    }
+
+    private static IEnumerable<PlaceResult> Matches(IEnumerable<PlaceEntry> entries, string query, PlaceKind scope,
+        PlaceSearchContext context, IReadOnlyDictionary<string, long> recent, Func<PlaceEntry, PlaceAccess> access,
+        bool showUnattuned, bool currentMapMarkersOnly) {
         var parsed = Parse(query, scope);
         var tokens = Normalize(parsed.Query).Split(' ', StringSplitOptions.RemoveEmptyEntries);
-        var found = new List<PlaceResult>();
         foreach (var place in entries) {
             if (parsed.Scope != PlaceKind.All && place.Kind != parsed.Scope)
                 continue;
@@ -181,9 +225,7 @@ public static class PlaceSearch {
                 score += 4;
             if (recent.TryGetValue(place.Id, out var rank))
                 score += 8 + Math.Min(rank, 1000) / 1000d;
-            found.Add(new PlaceResult(place, score, state, distance));
+            yield return new PlaceResult(place, score, state, distance);
         }
-        return found.OrderByDescending(result => result.Score).ThenBy(result => result.Place.SearchName,
-            StringComparer.Ordinal).ThenBy(result => result.Place.Id, StringComparer.Ordinal).ToArray();
     }
 }

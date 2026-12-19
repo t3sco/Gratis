@@ -227,8 +227,6 @@ public static class MapWindowDrawing {
             MapDrawContext.Current.Chrome.TitleAlpha(config));
         if (!chromeAlpha.Visible)
             return;
-        uint TitleColor(Vector4 color) => config.IsGratis ? ImGui.GetColorU32(color)
-            : ImGui.ColorConvertFloat4ToU32(color);
         if (!string.Equals(title, titleSource)) {
             var idIndex = title.IndexOf("###");
             titleSource = title;
@@ -238,7 +236,7 @@ public static class MapWindowDrawing {
         if (string.IsNullOrWhiteSpace(title))
             return;
         if (config.IsGratis) {
-            DrawCompactTitle(title);
+            BottomCardsDrawing.DrawLocation(title);
             return;
         }
 
@@ -293,27 +291,20 @@ public static class MapWindowDrawing {
             y += ImGui.GetFrameHeight();
 
         var boxMin = windowPos + new Vector2(x, y);
-        if (config.IsGratis) {
-            var anchored = ChromeLayout.Place("location", boxSize, config.LocationAnchor);
-            if (anchored == Vector4.Zero)
-                return;
-            boxMin = ChromeLayout.Position(anchored);
-        }
         var boxMax = boxMin + boxSize;
         var drawList = ImGui.GetWindowDrawList();
 
         if (config.TitleBackground) {
             var rounding = config.TitleRounding * scale;
-            drawList.AddRectFilled(boxMin, boxMax, TitleColor(config.TitleBackgroundColor), rounding);
+            drawList.AddRectFilled(boxMin, boxMax, ImGui.ColorConvertFloat4ToU32(config.TitleBackgroundColor), rounding);
             if (config.TitleBorder) {
-                drawList.AddRect(boxMin, boxMax, TitleColor(config.TitleBorderColor), rounding, ImDrawFlags.None, 1.0f);
+                drawList.AddRect(boxMin, boxMax, ImGui.ColorConvertFloat4ToU32(config.TitleBorderColor), rounding,
+                    ImDrawFlags.None, 1.0f);
             }
         }
 
         var font = ImGui.GetFont();
-        var outline = TitleColor(config.TitleOutlineColor);
-        if (config.IsGratis)
-            RecordBounds(boxMin, boxMax, true);
+        var outline = ImGui.ColorConvertFloat4ToU32(config.TitleOutlineColor);
         var cursorY = boxMin.Y + padding.Y;
         for (var index = 0; index < lines.Count; index++) {
             var line = lines[index];
@@ -322,7 +313,7 @@ public static class MapWindowDrawing {
             using (handles[index]?.Push()) {
                 var lineFont = handles[index] is null ? font : ImGui.GetFont();
                 var fontSize = handles[index] is null ? baseFontSize * line.Scale : ImGui.GetFontSize();
-                var color = TitleColor(line.Color);
+                var color = ImGui.ColorConvertFloat4ToU32(line.Color);
                 var bold = new Vector2(config.TitleBold, 0.0f);
                 if (config.TitleOutline) {
                     foreach (var step in new[] { new Vector2(-1, 0), new Vector2(1, 0), new Vector2(0, -1),
@@ -341,8 +332,6 @@ public static class MapWindowDrawing {
             cursorY += sizes[index].Y + spacing;
         }
     }
-
-    private static void DrawCompactTitle(string title) => BottomCardsDrawing.DrawLocation(title);
 
     public static void DrawCoordinates(Vector2? character, Vector2? cursor) =>
         BottomCardsDrawing.DrawCoordinates(character, cursor);

@@ -178,7 +178,21 @@ public sealed class SettingsTheme {
         return changed;
     }
 
-    private static string Format(float value, string format) =>
+    private static string Format(float value, string format) {
+        if (format.LastIndexOf('%') != 0)
+            return FormatCustom(value, format);
+        var culture = CultureInfo.InvariantCulture;
+        return format switch {
+            ['%', 'd', ..] => string.Create(culture, $"{value:0}{format.AsSpan(2)}"),
+            ['%', '.', '0', 'f', ..] => string.Create(culture, $"{value:F0}{format.AsSpan(4)}"),
+            ['%', '.', '1', 'f', ..] => string.Create(culture, $"{value:F1}{format.AsSpan(4)}"),
+            ['%', '.', '2', 'f', ..] => string.Create(culture, $"{value:F2}{format.AsSpan(4)}"),
+            ['%', '.', '3', 'f', ..] => string.Create(culture, $"{value:F3}{format.AsSpan(4)}"),
+            _ => FormatCustom(value, format),
+        };
+    }
+
+    private static string FormatCustom(float value, string format) =>
         Regex.Replace(format, @"%(?:\.(\d+))?([fd])",
             match => value.ToString(match.Groups[2].Value == "d" ? "0"
                 : "F" + (match.Groups[1].Success ? match.Groups[1].Value : "2"),

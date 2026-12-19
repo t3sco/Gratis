@@ -21,9 +21,10 @@ public sealed partial class MapAssistance {
     public Vector2 TravelCloseCenter { get; private set; }
 
     private readonly record struct HubLabel(string Name, bool Ambiguous);
-    private readonly record struct TeleportCardModel(PlaceEntry Place, TravelMetadata Meta, string Note, TravelOffer? Offer,
+    private readonly record struct TeleportCardModel(PlaceEntry Place, TravelMetadata Meta, TravelResult Result, TravelOffer? Offer,
         bool Guide, bool Armed, bool Enabled, HubLabel? Hub) {
         public uint? Cost => Offer?.Access.Cost;
+        public string Note => Result.Outcome == TravelOutcome.Confirm ? "" : Result.Message;
     }
 
     private PlaceEntry? labeledHub;
@@ -48,9 +49,9 @@ public sealed partial class MapAssistance {
         return hubLabel = new(name, false);
     }
 
-    private TeleportCardModel TravelCard(PlaceEntry place, string kind, string note, TravelOffer? offer,
+    private TeleportCardModel TravelCard(PlaceEntry place, string kind, TravelResult result, TravelOffer? offer,
         bool guide, bool armed, bool enabled) =>
-        new(place, TravelMeta(place.Subtitle, place.Name, kind), note, offer, guide, armed, enabled,
+        new(place, TravelMeta(place.Subtitle, place.Name, kind), result, offer, guide, armed, enabled,
             guide && offer is { Destination.IsShard: false } trip ? GuideHubLabel(trip.Destination) : null);
 
     internal readonly record struct TravelMetadata(string Area, string Kind);
@@ -259,7 +260,7 @@ public sealed partial class MapAssistance {
         if (reason.Length == 0 && card.Hub is { Ambiguous: true })
             reason = "Multiple aetherytes match this route.";
         var enabled = card.Enabled && reason.Length == 0 && UiMotion.BackdropAlpha >= .9f
-            && status is not ("Requested" or "Guiding")
+            && (!compact || !card.Result.Succeeded)
             && (!compact || card.Cost == null || TextDrawing.Measure(compactConfirmLabel).X <= width - 2 * s)
             && origin.X >= clipMin.X - 1 && origin.Y >= clipMin.Y - 1
             && origin.X + size.X <= clipMax.X + 1 && origin.Y + size.Y <= clipMax.Y + 1
@@ -278,7 +279,7 @@ public sealed partial class MapAssistance {
             label = ImGui.CalcTextSize(travelConfirmLabel).X + 2 * face.TextInset * s <= width
                 ? travelConfirmLabel : compactConfirmLabel;
         var trailing = reason.Length > 0 || card.Armed || card.Guide && card.Cost is not > 0 ? "" : travelCostLabel;
-        if (compact && !card.Armed && reason.Length == 0 && card.Note == TeleportFare.Changed && card.Cost.HasValue)
+        if (compact && !card.Armed && reason.Length == 0 && card.Result.Outcome == TravelOutcome.FareChanged && card.Cost.HasValue)
             trailing = changedCostLabel;
         var stacked = compact && trailing.Length > 0;
         if (compact)

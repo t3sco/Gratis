@@ -17,7 +17,6 @@ public sealed partial class QuestLogPanel {
     private readonly Dictionary<QuestBucket, Vector4> sections = [];
     private IQuestLogSource? source;
     private QuestLogSnapshot snapshot = QuestLogSnapshot.Loading;
-    private QuestLogQuest[] filtered = [];
     private string query = "";
     private readonly QuestLogPresentation presentation = new();
     private bool focusSearch, keyboard, gesture, swallowEscape, suspended, initialized;
@@ -82,7 +81,7 @@ public sealed partial class QuestLogPanel {
     public IReadOnlyDictionary<QuestBucket, Vector4> Sections => sections;
     public string Query => query;
     private string ActiveQuery => searchOpen ? query : "";
-    public IReadOnlyList<QuestLogQuest> Results => filtered;
+    public IReadOnlyList<QuestLogQuest> Results => presentation.Filtered;
     public float Opacity { get; private set; }
     public uint HoveredQuestId { get; private set; }
     public Vector4 ProgressBounds { get; private set; }
@@ -125,9 +124,6 @@ public sealed partial class QuestLogPanel {
         if (IsOpen) CloseLog();
         else IsOpen = true;
     }
-
-    private static bool Over(Vector4 b) => b.Z > b.X && b.W > b.Y
-        && ImGui.IsMouseHoveringRect(new(b.X, b.Y), new(b.Z, b.W), false);
 
     public void Prepare(IMapWindowHost host, Vector2 position, Vector2 size) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.QuestPrepare);
@@ -186,11 +182,12 @@ public sealed partial class QuestLogPanel {
         if (!suspended && !popup && IsOpen && (host.MapFocused || keyboard) && ImGui.GetIO().KeyCtrl
             && ImGui.IsKeyPressed(ImGuiKey.F, false))
             ShowSearch();
-        PointerOver = !suspended && !popup && (Over(Layout.Toggle)
-            || IsOpen && (Over(Layout.Panel) || DetailOpen && Over(Layout.Detail)));
+        PointerOver = !suspended && !popup && (ChromeLayout.IsPointerOver(Layout.Toggle)
+            || IsOpen && (ChromeLayout.IsPointerOver(Layout.Panel)
+                || DetailOpen && ChromeLayout.IsPointerOver(Layout.Detail)));
         gesture = ImGui.IsAnyMouseDown() && (gesture || PointerOver);
         if (ImGui.IsMouseClicked(ImGuiMouseButton.Left)
-            && (!PointerOver || !rows.Any(r => Over(r.Bounds))))
+            && (!PointerOver || !rows.Any(r => ChromeLayout.IsPointerOver(r.Bounds))))
             rowKeyboard = false;
         if (!host.MapFocused)
             rowKeyboard = false;
@@ -200,7 +197,7 @@ public sealed partial class QuestLogPanel {
             keyboard = rowKeyboard = false;
         InputActive = PointerOver || gesture || CapturesKeyboard;
         HoveredQuestId = IsOpen && !suspended && !popup
-            ? rows.FirstOrDefault(r => Over(r.Bounds)).Id : 0;
+            ? rows.FirstOrDefault(r => ChromeLayout.IsPointerOver(r.Bounds)).Id : 0;
         if (PointerOver || IsOpen && !suspended)
             context.Chrome.Reveal(host.Now);
         if (CapturesKeyboard)
@@ -377,7 +374,6 @@ public sealed partial class QuestLogPanel {
             ImGui.SetCursorScreenPos(searchStart + new Vector2(0, searchHeight * searchReveal));
         }
         presentation.Filter(ActiveQuery, Tab, context.Config.QuestLogShowLocked);
-        filtered = presentation.Filtered;
         var scrollNotices = ImGui.GetContentRegionAvail().Y < 160 * s;
         if (!scrollNotices)
             DrawNotices();
@@ -405,7 +401,7 @@ public sealed partial class QuestLogPanel {
                     : "Quest data is unavailable. Try again when the character has loaded.", EmptyFaces.Quest);
                 return;
             }
-            if (filtered.Length == 0) {
+            if (presentation.Filtered.Length == 0) {
                 if (scrollNotices) DrawNotices();
                 if (Tab != QuestLogTab.Completed || !snapshot.HistoryLoading)
                     EmptyState.Draw(ActiveQuery.Length > 0 ? "No quests match your search." : QuestLogText.EmptyTab(Tab), EmptyFaces.Quest);
@@ -417,7 +413,7 @@ public sealed partial class QuestLogPanel {
                 var count = 0;
                 foreach (var group in presentation.Groups)
                     foreach (var quest in group.Quests)
-                        DrawRow(quest, widthAvailable, top, s, trailingGap: ++count < filtered.Length);
+                        DrawRow(quest, widthAvailable, top, s, trailingGap: ++count < presentation.Filtered.Length);
             }
             else
                 foreach (var group in presentation.Groups)
@@ -595,7 +591,7 @@ public sealed partial class QuestLogPanel {
             rows.Add((quest.RowId, b));
         var focused = ImGui.IsItemFocused() || !ImGui.GetIO().NavVisible && rowKeyboard && selected == quest.RowId;
         var mapKey = focused && readable && !searchOpen && SameTarget(ref rowTarget, quest) && MapShortcut;
-        var unique = shortcutFocus && readable && searchOpen && filtered.Length == 1 && !string.IsNullOrWhiteSpace(query);
+        var unique = shortcutFocus && readable && searchOpen && presentation.Filtered.Length == 1 && !string.IsNullOrWhiteSpace(query);
         var match = unique && searchActive;
         if (unique && submitSearch && searchChoice == (ImGui.GetFrameCount() - 1, quest.RowId, query)) {
             selected = quest.RowId;

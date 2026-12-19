@@ -14,9 +14,9 @@ public readonly record struct PlayerAngleSelection(float Character, float? Camer
 public sealed class PlayerOrientation {
     public PlayerHeading Smoothing { get; } = new();
     public PlayerAngleSelection Selection { get; private set; }
-    public float Angle { get; private set; }
+    public float Angle => Smoothing.OutputAngle;
     public PlayerArrowDirection Preference { get; private set; }
-    public long LastFrame { get; private set; } = -1;
+    public long LastFrame => Smoothing.FrameId;
     public static float CameraAngle(float yaw) => (float)PlayerHeading.Wrap(yaw - Math.PI / 2);
     public static float NativeConeAngle(float degrees) =>
         (float)PlayerHeading.Wrap(-degrees * Math.PI / 180 - Math.PI / 2);
@@ -35,17 +35,12 @@ public sealed class PlayerOrientation {
 
     public float Advance(MapDrawingConfig config, float characterRotation, float? cameraYaw, double now, long frame,
         ulong map, Vector3 position, float? nativeConeDegrees = null) {
-        if (frame >= 0 && LastFrame == frame) {
-            Smoothing.Advance(Selection.Raw, now, config.PlayerArrowSmoothing, map, position,
-                (config.InterfaceAnimations == InterfaceAnimationMode.Off) || !config.IsGratis, frame);
-            return Angle;
+        if (frame < 0 || LastFrame != frame) {
+            Preference = config.IsGratis ? config.ArrowPoints : PlayerArrowDirection.Character;
+            Selection = Select(Preference, characterRotation, cameraYaw, nativeConeDegrees);
         }
-        Preference = config.IsGratis ? config.ArrowPoints : PlayerArrowDirection.Character;
-        Selection = Select(Preference, characterRotation, cameraYaw, nativeConeDegrees);
-        LastFrame = frame;
-        Angle = Smoothing.Advance(Selection.Raw, now, config.PlayerArrowSmoothing, map, position,
-            (config.InterfaceAnimations == InterfaceAnimationMode.Off) || !config.IsGratis, frame);
-        return Angle;
+        return Smoothing.Advance(Selection.Raw, now, config.PlayerArrowSmoothing, map, position,
+            config.InterfaceAnimations == InterfaceAnimationMode.Off || !config.IsGratis, frame);
     }
 
     public string CameraDiagnostics(string readState) {

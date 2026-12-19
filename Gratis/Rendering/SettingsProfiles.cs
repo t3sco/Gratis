@@ -53,6 +53,11 @@ public sealed class SettingsProfileSet {
     public bool Delete(int slot) => Profiles.RemoveAll(p => p.Slot == slot) > 0;
 
     public static string CleanName(string? name, string fallback) {
+        var result = CleanName(name);
+        return result.Length == 0 ? fallback : result;
+    }
+
+    internal static string CleanName(string? name) {
         var text = new StringBuilder();
         foreach (var c in name ?? "") {
             if (char.IsControl(c) || char.GetUnicodeCategory(c) == global::System.Globalization.UnicodeCategory.Format)
@@ -63,8 +68,7 @@ public sealed class SettingsProfileSet {
         }
         if (text.Length > 0 && char.IsHighSurrogate(text[^1]))
             text.Length--;
-        var result = text.ToString().Trim();
-        return result.Length == 0 ? fallback : result;
+        return text.ToString().Trim();
     }
 }
 

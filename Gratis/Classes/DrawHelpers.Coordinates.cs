@@ -19,6 +19,9 @@ public static partial class DrawHelpers {
 
     public static Vector2 GetMapCenterOffsetVector() => new(1024.0f, 1024.0f);
 
+    internal static Vector2 MapToTexture(Vector2 mapPosition) =>
+        mapPosition - GetMapOffsetVector() + GetMapCenterOffsetVector();
+
     public static Vector2 GetCombinedOffsetVector() => -GetMapOffsetVector() + GetMapCenterOffsetVector();
 
 #endif

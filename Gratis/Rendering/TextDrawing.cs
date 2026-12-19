@@ -37,8 +37,10 @@ public static class TextDrawing {
             : DrawBinding.MeasureText(DrawSize(pixels), text, wrap);
     }
 
-    private static float DrawSize(float requested) => float.IsFinite(requested) && requested > 24 && NativeSize >= 24
-        ? requested : NativeSize;
+    private static float DrawSize(float requested) => DrawSize(requested, NativeSize);
+
+    private static float DrawSize(float requested, float native) => float.IsFinite(requested) && requested > 24
+        && native >= 24 ? requested : native;
 
     public static void Draw(ImDrawListPtr list, Vector2 position, uint colour, string text, float wrap = 0,
         float pixels = 0, bool tabularDigits = false) {
@@ -56,6 +58,38 @@ public static class TextDrawing {
         else
             list.AddText(ImGui.GetFont(), lastDrawSize, Snap(position), colour, text, wrap);
         DrawBinding.PopTexture(list);
+#if GRATIS_PREVIEW
+        PreviewAfterDraw?.Invoke(list, text, first);
+#endif
+    }
+
+    internal static void DrawOutlined(ImDrawListPtr list, Vector2 position, uint colour, uint outline, string text,
+        float pixels) {
+        using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.TextDraw);
+        using var fallback = ContainsGlyphs(text) ? null : MapDrawContext.Current.PushDefaultTextFont();
+        var font = ImGui.GetFont();
+        lastNative = font.FontSize;
+        lastEffective = ImGui.GetFontSize();
+        var size = lastDrawSize = DrawSize(pixels, lastNative);
+        DrawBinding.PushFontTexture(list);
+        try {
+            for (var x = -1; x <= 1; x++)
+                for (var y = -1; y <= 1; y++)
+                    if (x != 0 || y != 0)
+                        DrawOutlineLayer(list, font, size, position + new Vector2(x, y), outline, text);
+            DrawOutlineLayer(list, font, size, position, colour, text);
+        }
+        finally {
+            DrawBinding.PopTexture(list);
+        }
+    }
+
+    private static void DrawOutlineLayer(ImDrawListPtr list, ImFontPtr font, float size, Vector2 position, uint colour,
+        string text) {
+#if GRATIS_PREVIEW
+        var first = list.VtxBuffer.Size;
+#endif
+        list.AddText(font, size, Snap(position), colour, text);
 #if GRATIS_PREVIEW
         PreviewAfterDraw?.Invoke(list, text, first);
 #endif

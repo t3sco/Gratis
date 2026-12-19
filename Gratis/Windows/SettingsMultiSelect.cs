@@ -92,9 +92,7 @@ public sealed class SettingsMultiSelect {
             if (definition.Items.Count(other => other.Path == item.Path) > 1)
                 throw new InvalidOperationException($"Multi-select {definition.Id} lists {item.Path} twice.");
             var parameter = Expression.Parameter(typeof(SystemConfig), "config");
-            Expression member = parameter;
-            foreach (var name in item.Path.Split('.'))
-                member = Expression.Field(member, name);
+            var member = covered[i].FieldAccess(parameter);
             if (member.Type != typeof(bool))
                 throw new InvalidOperationException(
                     $"Multi-select {definition.Id} item {item.Path} is a {member.Type.Name}, not a bool.");
