@@ -52,7 +52,7 @@ public static partial class MapToolbarDrawing {
     }
 
     private static bool FitLocation(float lead, float separator, float place, float available, string primary,
-        out bool showLead, out string fitted) {
+        out bool showLead, out string fitted, float fitScale = 1) {
         showLead = false;
         fitted = primary;
         if (lead > 0 && lead + separator + place <= available + .5f) {
@@ -61,7 +61,7 @@ public static partial class MapToolbarDrawing {
         }
         if (place <= available + .5f)
             return true;
-        fitted = locationLabel.Fit(primary, available);
+        fitted = locationLabel.Fit(primary, available * fitScale);
         return fitted.Length > 1;
     }
 
@@ -75,31 +75,29 @@ public static partial class MapToolbarDrawing {
         if (available < MinLocationText * scale)
             return;
         var lead = region.Length > 0 ? secondary.Length > 0 ? region + " - " + secondary : region : secondary;
-        float leadWidth = 0, placeWidth, bodySize, separator;
-        using (context.GetChromeFont(GratisTheme.TextSize * scale, ChromeFontRole.Body)?.Push()) {
-            if (lead.Length > 0)
-                leadWidth = ImGui.CalcTextSize(lead).X;
-            placeWidth = ImGui.CalcTextSize(primary).X;
-            separator = 10 * scale;
-            bodySize = ImGui.GetFontSize();
-        }
-        bool showLead;
-        string fitted;
-        using (context.GetChromeFont(GratisTheme.TextSize * scale, ChromeFontRole.Body)?.Push()) {
-            if (!FitLocation(leadWidth, separator, placeWidth, available, primary, out showLead, out fitted))
-                return;
-        }
+        var separator = 10 * scale;
         var top = origin.Y + 4 * scale;
         var height = GratisTheme.ControlHeight * scale;
         var centre = top + height / 2;
         var x = left + pad;
+        bool showLead;
+        string fitted;
         using (context.GetChromeFont(GratisTheme.TextSize * scale, ChromeFontRole.Body)?.Push()) {
-            var y = MathF.Round(centre - bodySize / 2);
+            var y = MathF.Round(centre - ImGui.GetFontSize() / 2);
+            float leadWidth;
+            using (var leadText = new LocationText(lead))
+                leadWidth = lead.Length > 0 ? leadText.Width : 0;
+            using (var placeText = new LocationText(primary))
+                if (!FitLocation(leadWidth, separator, placeText.Width, available, primary,
+                        out showLead, out fitted, placeText.FitScale))
+                    return;
             if (showLead) {
-                list.AddText(new(x, y), ImGui.GetColorU32(GratisTheme.Secondary), lead);
+                using var leadText = new LocationText(lead);
+                leadText.Draw(list, new(x, y), ImGui.GetColorU32(GratisTheme.Secondary), lead);
                 x += leadWidth + separator;
             }
-            list.AddText(new(x, y), ImGui.GetColorU32(GratisTheme.Primary), fitted);
+            using var fittedText = new LocationText(primary);
+            fittedText.Draw(list, new(x, y), ImGui.GetColorU32(GratisTheme.Primary), fitted);
         }
         var cut = !showLead && lead.Length > 0 || fitted != primary;
         var full = lead.Length > 0 ? lead + Hyphen + primary : primary;
