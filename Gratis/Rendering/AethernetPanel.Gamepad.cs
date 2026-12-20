@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.Globalization;
 using System.Linq;
 using System.Numerics;
+using System.Text;
 #if GRATIS_PREVIEW
 using ImGuiNET;
 #else
@@ -11,66 +12,80 @@ using Dalamud.Bindings.ImGui;
 
 namespace Gratis.Rendering;
 
-internal readonly record struct AethernetGamepadInput(bool Confirm, bool Cancel);
+internal readonly record struct AethernetGamepadInput(bool Confirm, bool Cancel, int ViewStep, int Vertical,
+    int Horizontal, bool Down, bool Left, int Zoom, Vector2 Pan, string ViewControls, string ZoomControls);
 
 public sealed partial class AethernetPanel {
     private enum GamepadTab { Destinations, Map, Search }
     private AethernetGamepadInput? gamepadInput;
     private GamepadTab gamepadTab;
+    private bool controllerFocused = true;
+    private uint? submitMapSelection;
+    private int mapMarkersFrame = -1;
     private int searchCharacter;
     private long searchCharacterRevision = -1;
     private string[] searchCharacters = [];
 
-    internal void DrawGamepad(MapDrawingConfig config, double now, AethernetGamepadInput input, bool firstFrame) {
-        if (firstFrame) {
-            gamepadTab = GamepadTab.Destinations;
-            hasSelection = false;
-            selectionVisibleFrame = -1;
-        }
+    internal void DrawGamepad(MapDrawingConfig config, double now, AethernetGamepadInput input) {
         gamepadInput = input;
         try { Draw(config, now); }
         finally { gamepadInput = null; }
     }
 
-    private void HandleGamepad(AethernetGamepadInput input, bool hasMap) {
-        submitSelection = false;
-        visibleNumbers = 0;
+    private bool HandleGamepad(AethernetGamepadInput input, bool hasMap) {
+        if (ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows) &&
+            (ImGui.GetIO().MouseDelta != Vector2.Zero || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+            controllerFocused = false;
+        if (input.Confirm || input.ViewStep != 0 || input.Vertical != 0 || input.Horizontal != 0
+            || GamepadMap && (input.Zoom != 0 || input.Pan != Vector2.Zero))
+            controllerFocused = true;
         if (!hasMap && gamepadTab == GamepadTab.Map)
             gamepadTab = GamepadTab.Destinations;
         if (input.Cancel) {
-            if (gamepadTab == GamepadTab.Destinations)
-                Dismiss();
-            else
-                gamepadTab = GamepadTab.Destinations;
-            return;
+            Dismiss();
+            return true;
         }
-        var tabStep = Step(ImGuiKey.GamepadL1, ImGuiKey.GamepadR1, repeat: false);
+        var tabStep = input.ViewStep;
         if (tabStep != 0) {
             gamepadTab = (GamepadTab)(((int)gamepadTab + tabStep + 3) % 3);
             if (!hasMap && gamepadTab == GamepadTab.Map)
                 gamepadTab = tabStep > 0 ? GamepadTab.Search : GamepadTab.Destinations;
-            return;
+            if (gamepadTab == GamepadTab.Search)
+                HandleGamepadSearch(default);
+            else if (gamepadTab == GamepadTab.Map && !SelectedMapMarker())
+                MoveSelection(1, markersOnly: true, fromStart: true);
+            return true;
         }
-        if (gamepadTab == GamepadTab.Search) {
-            HandleGamepadSearch(input.Confirm);
-            return;
+        if (gamepadTab == GamepadTab.Search)
+            return HandleGamepadSearch(input);
+        var map = gamepadTab == GamepadTab.Map;
+        var needsSelection = map ? !SelectedMapMarker() : SelectedIndex < 0;
+        if (input.Vertical != 0 || needsSelection) {
+            MoveSelection(input.Vertical == 0 ? 1 : input.Vertical, markersOnly: map, fromStart: needsSelection);
+            return input.Vertical != 0 || input.Confirm;
         }
-        var step = Step(ImGuiKey.GamepadDpadUp, ImGuiKey.GamepadDpadDown);
-        if (step != 0 || SelectedIndex < 0) {
-            MoveSelection(step == 0 ? 1 : step);
-            return;
+        if (!input.Confirm)
+            return false;
+        if (CanChoose) {
+            if (map) {
+                if (mapMarkersFrame == ImGui.GetFrameCount() - 1
+                    && drawnMarkers.Any(marker => marker.Row.Entry.AetheryteId == selectedId))
+                    submitMapSelection = selectedId;
+            }
+            else {
+                submitSelection = selectionVisibleFrame == ImGui.GetFrameCount() - 1;
+                scrollToSelected = true;
+            }
         }
-        if (input.Confirm && CanChoose && selectionVisibleFrame == ImGui.GetFrameCount() - 1) {
-            submitSelection = gamepadTab != GamepadTab.Map
-                || drawnMarkers.Any(marker => marker.Row.Entry.AetheryteId == selectedId);
-            scrollToSelected = true;
-        }
+        return true;
     }
 
-    private static int Step(ImGuiKey negative, ImGuiKey positive, bool repeat = true)
-        => (ImGui.IsKeyPressed(positive, repeat) ? 1 : 0) - (ImGui.IsKeyPressed(negative, repeat) ? 1 : 0);
+    private bool SelectedMapMarker() => SelectedIndex is >= 0 and var index && HasMapMarker(view.Choosable[index]);
 
-    private void HandleGamepadSearch(bool confirm) {
+    private bool HasMapMarker(AethernetRow row) => row.Entry.MapId != 0 && Map?.Info(row.Entry.MapId) is { } map
+        && AethernetMapLayout.Uv(row.Entry.World, map) is not null;
+
+    private bool HandleGamepadSearch(AethernetGamepadInput input) {
         if (source.Snapshot is { } snapshot && searchCharacterRevision != snapshot.Revision) {
             var characters = new SortedSet<string>(StringComparer.OrdinalIgnoreCase);
             foreach (var entry in snapshot.Entries) {
@@ -82,17 +97,28 @@ public sealed partial class AethernetPanel {
             searchCharacter = Math.Min(searchCharacter, searchCharacters.Length - 1);
         }
         if (searchCharacters.Length == 0)
-            return;
-        var step = Step(ImGuiKey.GamepadDpadLeft, ImGuiKey.GamepadDpadRight);
+            return false;
+        var step = input.Horizontal;
         if (step != 0)
             searchCharacter = (searchCharacter + step + searchCharacters.Length) % searchCharacters.Length;
-        else if (ImGui.IsKeyPressed(ImGuiKey.GamepadDpadDown, false))
+        else if (input.Down)
             query = "";
-        else if (ImGui.IsKeyPressed(ImGuiKey.GamepadDpadUp) && query.Length != 0)
-            query = query[..StringInfo.ParseCombiningCharacters(query)[^1]];
-        else if (confirm && query.Length + searchCharacters[searchCharacter].Length < FilterCapacity)
-            query += searchCharacters[searchCharacter];
+        else if (input.Vertical < 0)
+            DeleteFilterCharacter();
+        else if (input.Confirm) {
+            var character = searchCharacters[searchCharacter];
+            if (Encoding.UTF8.GetByteCount(query) + Encoding.UTF8.GetByteCount(character) < FilterCapacity)
+                query += character;
+        }
+        else
+            return false;
         Refresh();
+        return true;
+    }
+
+    private void DeleteFilterCharacter() {
+        if (query.Length != 0)
+            query = query[..StringInfo.ParseCombiningCharacters(query)[^1]];
     }
 
     private static void AddCharacters(SortedSet<string> characters, string text) {
@@ -104,10 +130,13 @@ public sealed partial class AethernetPanel {
         }
     }
 
-    private void DrawGamepadHint(float width, float scale) {
+    private void DrawGamepadHint(AethernetGamepadInput input, float width, float scale) {
+        var character = searchCharacters.Length == 0 ? "" : searchCharacters[searchCharacter];
+        if (character == " ")
+            character = "space";
         var hint = gamepadTab switch {
-            GamepadTab.Map => "↑↓ Stop · Stick Pan · Triggers Zoom · ← Reset",
-            GamepadTab.Search => "←→ Letter · Confirm Add · ↑ Delete · ↓ Clear",
+            GamepadTab.Map => $"↑↓ Marker · Confirm Travel · Stick Pan · {input.ZoomControls} Zoom · ← Reset",
+            GamepadTab.Search => $"← {character} → · Confirm Add · ↑ Delete · ↓ Clear",
             _ => "↑↓ Stop · Confirm Travel · Cancel Close",
         };
         var list = ImGui.GetWindowDrawList();
@@ -115,7 +144,7 @@ public sealed partial class AethernetPanel {
         var ink = ImGui.GetColorU32(GratisTheme.Secondary);
         using (MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * scale, ChromeFontRole.Body)?.Push()) {
             var title = gamepadTab == GamepadTab.Destinations ? "Destinations" : gamepadTab.ToString();
-            var first = $"Shoulders: switch view   ·   {title}";
+            var first = $"{input.ViewControls} Switch view   ·   {title}";
             var line = ImGui.GetTextLineHeight();
             TextDrawing.Draw(list, at, ink, ChromeControls.FitLabel(first, width));
             TextDrawing.Draw(list, at + new Vector2(0, line), ink, ChromeControls.FitLabel(hint, width));
@@ -123,35 +152,19 @@ public sealed partial class AethernetPanel {
         }
     }
 
-    private void DrawGamepadSearch(float width, float scale) {
-        var value = searchCharacters.Length == 0 ? "" : searchCharacters[searchCharacter];
-        var character = value == " " ? "space" : value;
-        var text = $"‹ {character} ›   {query}";
-        var at = ImGui.GetCursorScreenPos();
-        var size = new Vector2(width, FieldHeight * scale);
-        var list = ImGui.GetWindowDrawList();
-        list.AddRect(at, at + size, ImGui.GetColorU32(GratisTheme.Crystal), GratisTheme.Radius.Control * scale);
-        using (MapDrawContext.Current.GetChromeFont(GratisTheme.TextSize * scale, ChromeFontRole.Body)?.Push())
-            TextDrawing.Draw(list, at + new Vector2(8 * scale, (size.Y - ImGui.GetTextLineHeight()) / 2),
-                ImGui.GetColorU32(GratisTheme.Primary), ChromeControls.FitLabel(text, width - 16 * scale));
-        ImGui.Dummy(size);
-        FilterBounds = ItemBounds();
-    }
-
     private bool GamepadMap => gamepadInput is not null && gamepadTab == GamepadTab.Map;
+    private bool GamepadSelection => gamepadInput is not null && controllerFocused;
 
     private void PanGamepadMap(Vector2 size, Vector4 crop, float deltaTime) {
-        if (ImGui.IsKeyPressed(ImGuiKey.GamepadDpadLeft, false)) {
+        if (gamepadInput is not { } input)
+            return;
+        if (input.Left) {
             mapView.Reset();
             return;
         }
-        var pan = new Vector2(
-            (ImGui.IsKeyDown(ImGuiKey.GamepadLStickLeft) ? 1 : 0) - (ImGui.IsKeyDown(ImGuiKey.GamepadLStickRight) ? 1 : 0),
-            (ImGui.IsKeyDown(ImGuiKey.GamepadLStickUp) ? 1 : 0) - (ImGui.IsKeyDown(ImGuiKey.GamepadLStickDown) ? 1 : 0));
-        if (pan != Vector2.Zero)
-            mapView.Pan(Vector2.Normalize(pan) * (MathF.Min(deltaTime, .1f) * MathF.Min(size.X, size.Y)), size, crop);
-        var zoom = Step(ImGuiKey.GamepadL2, ImGuiKey.GamepadR2);
-        if (zoom != 0)
-            mapView.Zoom(zoom, new Vector2(.5f), crop);
+        if (input.Pan != Vector2.Zero)
+            mapView.Pan(input.Pan * (MathF.Min(deltaTime, .1f) * MathF.Min(size.X, size.Y)), size, crop);
+        if (input.Zoom != 0)
+            mapView.Zoom(input.Zoom, new Vector2(.5f), crop);
     }
 }

@@ -135,6 +135,8 @@ public sealed partial class AethernetPanel {
 
     public void Release() => LetGo();
 
+    internal void ResetOpening() => Reset();
+
     public void Dismiss() {
         if (dismissed)
             return;
@@ -154,6 +156,8 @@ public sealed partial class AethernetPanel {
         viewRevision = -1;
         view = AethernetView.Empty;
         hasSelection = scrollToSelected = filterActive = selectedByArrow = false;
+        selectionVisibleFrame = numbersFrame = mapMarkersFrame = -1;
+        visibleNumbers = 0;
         sentAt = double.NaN;
         message = "";
         messageAt = double.NegativeInfinity;
@@ -163,7 +167,10 @@ public sealed partial class AethernetPanel {
         guideTipRow = null;
         guideScrollTries = 0;
         gamepadTab = GamepadTab.Destinations;
+        controllerFocused = true;
         searchCharacter = 0;
+        searchCharacterRevision = -1;
+        searchCharacters = [];
         GuideRowBounds = GuideChipBounds = Vector4.Zero;
         WindowBounds = CloseBounds = CardBounds = FilterBounds = ListBounds = Vector4.Zero;
         opens++;
@@ -258,8 +265,8 @@ public sealed partial class AethernetPanel {
         if (!filterActive && !io.KeyCtrl && !io.KeyAlt) {
             if (TypedChar() is var typed && typed != (char)0 && query.Length < FilterCapacity - 1)
                 query += typed;
-            else if (query.Length > 0 && ImGui.IsKeyPressed(ImGuiKey.Backspace))
-                query = query[..^1];
+            else if (ImGui.IsKeyPressed(ImGuiKey.Backspace))
+                DeleteFilterCharacter();
         }
     }
 
@@ -297,9 +304,14 @@ public sealed partial class AethernetPanel {
             }
     }
 
-    private void MoveSelection(int step) {
-        var next = AethernetModel.Move(view, SelectedIndex, step);
-        if (next < 0)
+    private void MoveSelection(int step, bool markersOnly = false, bool fromStart = false) {
+        var previous = fromStart ? -1 : SelectedIndex;
+        var next = AethernetModel.Move(view, previous, step);
+        while (markersOnly && next >= 0 && next != previous && !HasMapMarker(view.Choosable[next])) {
+            previous = next;
+            next = AethernetModel.Move(view, previous, step);
+        }
+        if (next < 0 || markersOnly && !HasMapMarker(view.Choosable[next]))
             return;
         hasSelection = selectedByArrow = scrollToSelected = true;
         selectedId = view.Choosable[next].Entry.AetheryteId;

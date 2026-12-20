@@ -56,24 +56,34 @@ public sealed partial class AethernetPanel {
     private void DrawGratisContents(ImDrawListPtr list, float s, double now) {
         var content = ImGui.GetContentRegionAvail().X;
         DrawTitle(list, content, s);
-        var paneWidth = Map is not null && view.Total > 0 ? AethernetMapLayout.PaneWidth(content, ColumnWidth(s), s) : 0;
+        submitSelection = false;
+        submitMapSelection = null;
+        var hasMap = Map is not null && view.Total > 0;
+        var paneWidth = hasMap ? AethernetMapLayout.PaneWidth(content, ColumnWidth(s), s) : 0;
         var width = paneWidth > 0 ? ColumnWidth(s) : content;
+        var handled = false;
         if (gamepadInput is { } controller) {
-            HandleGamepad(controller, paneWidth > 0);
-            if (dismissed)
-                return;
-            DrawGamepadHint(content, s);
+            handled = HandleGamepad(controller, hasMap);
+            DrawGamepadHint(controller, content, s);
         }
+        if (dismissed)
+            return;
         var top = ImGui.GetCursorScreenPos();
         var height = ImGui.GetContentRegionAvail().Y;
+        if (GamepadMap && paneWidth == 0 && Map is { } fullMap) {
+            if (!handled)
+                HandleChoiceKeys();
+            DrawMapPane(list, fullMap, top, new(content, height), s, now);
+            UpdateHighlight(Target(GamepadSelection ? null : paneChoosable), now);
+            return;
+        }
         DrawCurrent(list, width, s);
         ImGui.Dummy(new(0, CardGap * s));
-        if (gamepadInput is not null && gamepadTab == GamepadTab.Search)
-            DrawGamepadSearch(width, s);
-        else
-            DrawFilter(width, s);
-        if (gamepadInput is null)
+        DrawFilter(width, s);
+        if (!handled)
             HandleChoiceKeys();
+        else
+            visibleNumbers = 0;
         ImGui.Dummy(new(0, FilterGap * s));
         var strip = StripText(now);
         var remaining = ImGui.GetContentRegionAvail();
@@ -88,7 +98,7 @@ public sealed partial class AethernetPanel {
             DrawMapPane(list, map, top + new Vector2(width + AethernetMapLayout.Gap * s, 0), new(paneWidth, height), s, now);
         else
             HideMap();
-        UpdateHighlight(Target(gamepadInput is null ? hovered ?? paneChoosable : null), now);
+        UpdateHighlight(Target(GamepadSelection ? null : hovered ?? paneChoosable), now);
     }
 
     private void DrawTitle(ImDrawListPtr list, float width, float s) {
@@ -322,7 +332,7 @@ public sealed partial class AethernetPanel {
         var context = MapDrawContext.Current;
         var muted = Vector4.Lerp(GratisTheme.Secondary, GratisTheme.Primary, .68f);
         var mid = guided ? size.Y - 15 * s : size.Y / 2;
-        if (row.Number > 0 && gamepadInput is null) {
+        if (row.Number > 0) {
             var badge = new Vector2(18 * s);
             var min = start + new Vector2(10 * s, mid - badge.Y / 2);
             list.AddRectFilled(min, min + badge, ImGui.GetColorU32(lifted

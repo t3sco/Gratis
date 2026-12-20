@@ -130,21 +130,19 @@ public sealed partial class AethernetPanel {
         var rounding = GratisTheme.Radius.Control * s;
         list.AddRectFilled(min, max, ImGui.GetColorU32(new Vector4(1, 1, 1, .05f)), rounding);
         ImGui.SetCursorScreenPos(min);
-        var clicked = ImGui.InvisibleButton("##aethernet-map", size) && !GamepadMap;
-        var pointerOver = !GamepadMap && ImGui.IsItemHovered();
-        var activated = !GamepadMap && ImGui.IsItemActivated();
-        var released = !GamepadMap && ImGui.IsItemDeactivated();
-        var held = !GamepadMap && ImGui.IsItemActive();
-        if (GamepadMap)
-            EndDrag();
+        var clicked = ImGui.InvisibleButton("##aethernet-map", size);
+        var pointerOver = ImGui.IsItemHovered();
+        var activated = ImGui.IsItemActivated();
+        var released = ImGui.IsItemDeactivated();
+        var held = ImGui.IsItemActive();
         if (activated) {
             panePressedId = 0;
             dragged = dragging = false;
         }
         var io = ImGui.GetIO();
         var pointer = io.MousePos;
-        var target = gamepadInput is not null ? Target(null) : listPointed;
-        var wanted = gamepadInput is null && pointerOver && mapFocus.Shown != 0
+        var target = GamepadSelection ? Target(null) : listPointed;
+        var wanted = !GamepadSelection && pointerOver && mapFocus.Shown != 0
             ? mapFocus.Shown : AethernetMapLayout.Wanted(RestingMap(), target);
         var shown = mapFocus.Update(wanted, now);
         MapShown = shown;
@@ -239,7 +237,7 @@ public sealed partial class AethernetPanel {
         }
         if (pointerOver && !dragging && io.MouseWheel != 0)
             mapView.Zoom(io.MouseWheel, (pointer - min) / size, crop);
-        if (GamepadMap)
+        if (GamepadMap && GamepadSelection)
             PanGamepadMap(size, crop, io.DeltaTime);
         mapView.Step(io.DeltaTime, UiMotion.Full);
         crop = mapView.Crop(defaultCrop, aspect);
@@ -278,6 +276,7 @@ public sealed partial class AethernetPanel {
             drawnMarkers.Add(new(marker.Row, centre, pixels));
         }
         mapMarkers.RemoveRange(kept, mapMarkers.Count - kept);
+        mapMarkersFrame = ImGui.GetFrameCount();
         var hit = pointerOver && !dragging && !overReset ? AethernetMapLayout.HitTest(CollectionsMarshal.AsSpan(markerCentres),
             CollectionsMarshal.AsSpan(markerSizes), pointer, s) : -1;
         var hitRow = hit >= 0 ? mapMarkers[hit].Row : null;
@@ -295,7 +294,7 @@ public sealed partial class AethernetPanel {
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
         DrawUsual(list, context, map, shown, crop, min, size, s, pointerOver && !dragging && !overReset, pointer, hit >= 0);
 
-        var lit = (gamepadInput is null ? hitRow?.Entry.AetheryteId ?? listPointed?.AetheryteId : null)
+        var lit = (!GamepadSelection ? hitRow?.Entry.AetheryteId ?? listPointed?.AetheryteId : null)
             ?? (hasSelection && SelectedIndex is >= 0 and var selected ? view.Choosable[selected].Entry.AetheryteId : 0);
         MapLitId = lit;
         var litIndex = -1;
@@ -321,6 +320,8 @@ public sealed partial class AethernetPanel {
         if (litIndex >= 0)
             DrawMarkerLabel(list, context, litLabel, mapMarkers[litIndex].Row, markerCentres[litIndex],
                 markerSizes[litIndex], MapBounds, litIndex == guideIndex, s);
+        if (litIndex >= 0 && submitMapSelection == lit && mapMarkers[litIndex].Row is { Enabled: true } selection)
+            Choose(selection, now);
         DrawUsualLabel(list, context, MapBounds, s);
         if (resetBounds.Z > resetBounds.X)
             DrawResetButton(list, context, resetBounds, overReset, overReset && resetPressed && held, s);

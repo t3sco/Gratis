@@ -7,6 +7,7 @@ using Dalamud.Interface.Utility;
 using Dalamud.IoC;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.System.Input;
+using GameFramework = FFXIVClientStructs.FFXIV.Client.System.Framework.Framework;
 using WindowSizeConstraints = Dalamud.Interface.Windowing.WindowSizeConstraints;
 using Gratis.Compat.Window;
 using Gratis.Controllers;
@@ -20,18 +21,33 @@ public sealed class AethernetWindow : Window {
     private readonly AethernetGame game;
     private readonly AethernetSpotlight spotlight = new();
     private readonly AethernetMapArt art = new();
+    private readonly AethernetPadInputState padInput = new();
     private SettingsTheme? theme;
-    private long gamepadOpening = -1, gamepadDrawAt;
-    private bool gamepadStarted, ownsGamepadNav, gamepadArmed;
-    private (GamepadButtons Button, ImGuiKey Key) gamepadConfirm, gamepadCancel;
+    private long opening = -1, gamepadDrawAt;
+    private bool focusPending, gamepadStarted;
+    private ImGuiContextPtr captureContext;
+    private (nint Address, int Index, Guid Instance) capturedDevice;
+    private GamepadButtons confirm, cancel, previousView, nextView, zoomOut, zoomIn;
+    private string viewControls = "", zoomControls = "";
     [PluginService] private IGamepadState Gamepad { get; set; } = null!;
     [PluginService] private IGameConfig GameConfig { get; set; } = null!;
-    private static readonly (SystemConfigOption Option, GamepadButtons Button, ImGuiKey Key)[] FaceButtons = [
-        (SystemConfigOption.PadButton_Cross, GamepadButtons.South, ImGuiKey.GamepadFaceDown),
-        (SystemConfigOption.PadButton_Circle, GamepadButtons.East, ImGuiKey.GamepadFaceRight),
-        (SystemConfigOption.PadButton_Square, GamepadButtons.West, ImGuiKey.GamepadFaceLeft),
-        (SystemConfigOption.PadButton_Triangle, GamepadButtons.North, ImGuiKey.GamepadFaceUp),
+    private static readonly (SystemConfigOption Option, GamepadButtons Button)[] ConfigurableButtons = [
+        (SystemConfigOption.PadButton_Cross, GamepadButtons.South),
+        (SystemConfigOption.PadButton_Circle, GamepadButtons.East),
+        (SystemConfigOption.PadButton_Square, GamepadButtons.West),
+        (SystemConfigOption.PadButton_Triangle, GamepadButtons.North),
+        (SystemConfigOption.PadButton_L1, GamepadButtons.L1),
+        (SystemConfigOption.PadButton_R1, GamepadButtons.R1),
+        (SystemConfigOption.PadButton_L2, GamepadButtons.L2),
+        (SystemConfigOption.PadButton_R2, GamepadButtons.R2),
+        (SystemConfigOption.PadButton_L3, GamepadButtons.L3),
+        (SystemConfigOption.PadButton_R3, GamepadButtons.R3),
+        (SystemConfigOption.PadButton_Select, GamepadButtons.Select),
+        (SystemConfigOption.PadButton_Start, GamepadButtons.Start),
     ];
+    private static readonly GamepadButtons[] Buttons = Enum.GetValues<GamepadButtons>();
+    private const GamepadButtons Directions = GamepadButtons.DpadUp | GamepadButtons.DpadDown
+        | GamepadButtons.DpadLeft | GamepadButtons.DpadRight;
 
     public AethernetWindow(AethernetGame game)
         : base(AethernetPanel.WindowTitle + WindowId,
@@ -51,6 +67,13 @@ public sealed class AethernetWindow : Window {
     public override void Load() => PluginInterface.UiBuilder.HideUi += ReleaseGamepad;
 
     public override void PreOpenCheck() {
+        if (opening != game.Opening) {
+            ReleaseGamepad();
+            opening = game.Opening;
+            focusPending = true;
+            gamepadStarted = false;
+            Panel.ResetOpening();
+        }
         Showing = Panel.Update(System.SystemConfig, MapDrawContext.Current.IsPvP, ImGui.GetTime());
         IsOpen = Showing;
         if (!Showing || !AethernetGame.GamepadMode)
@@ -66,13 +89,9 @@ public sealed class AethernetWindow : Window {
         if (gamepadMode) {
             // The panel consumes gamepad presses itself, including Confirm on a destination.
             Flags |= ImGuiWindowFlags.NoNavInputs;
-            if (gamepadOpening != game.Opening) {
-                ReleaseGamepad();
-                gamepadOpening = game.Opening;
-                gamepadStarted = false;
-                if (GamepadAvailable())
-                    ImGui.SetNextWindowFocus();
-            }
+            if (focusPending && Service.Framework.IsInFrameworkUpdateThread && CanUsePluginGamepad()
+                && Device().Address != 0)
+                ImGui.SetNextWindowFocus();
         }
         SizeConstraints = new WindowSizeConstraints {
             MinimumSize = AethernetPanel.MinimumSize(viewport.Size, gamepadMode),
@@ -83,6 +102,7 @@ public sealed class AethernetWindow : Window {
             config.WindowSize, scale, withMap: true);
         theme = SettingsTheme.Push(config);
         AethernetPanel.PushStyle();
+        focusPending = false;
     }
 
     public override void PostDraw() {
@@ -97,65 +117,142 @@ public sealed class AethernetWindow : Window {
             Panel.Draw(System.SystemConfig, now);
             return;
         }
-        if (!GamepadAvailable() || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
-            || gamepadStarted && GamepadStatus(game.Opening) != AethernetGamepadStatus.Ready) {
+        if (!Service.Framework.IsInFrameworkUpdateThread || !CanUsePluginGamepad()
+            || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
+            || gamepadStarted && (GamepadStatus(opening) != AethernetGamepadStatus.Ready
+                || !captureContext.Equals(ImGui.GetCurrentContext()))) {
             gamepadStarted = true;
             ReleaseGamepad();
             return;
         }
-        var firstFrame = !gamepadStarted;
-        if (firstFrame) {
+        if (!gamepadStarted) {
             gamepadStarted = true;
-            gamepadConfirm = FaceButton(PadButtonValue.Accept, FaceButtons[0]);
-            gamepadCancel = FaceButton(PadButtonValue.Cancel, FaceButtons[1]);
-            if (!Gamepad.EnableGamepadNav) {
-                Gamepad.EnableGamepadNav = true;
-                ownsGamepadNav = Gamepad.EnableGamepadNav;
-            }
+            var device = Device();
+            if (device.Address == 0 || !TryReadBindings(out confirm, out cancel))
+                return;
+            var reserved = confirm | cancel;
+            previousView = ReserveButton(GamepadButtons.L1, ref reserved);
+            nextView = ReserveButton(GamepadButtons.R1, ref reserved);
+            zoomOut = ReserveButton(GamepadButtons.L2, ref reserved);
+            zoomIn = ReserveButton(GamepadButtons.R2, ref reserved);
+            if (previousView == 0 || nextView == 0 || zoomOut == 0 || zoomIn == 0)
+                return;
+            viewControls = $"{ButtonLabel(previousView)}/{ButtonLabel(nextView)}";
+            zoomControls = $"{ButtonLabel(zoomOut)}/{ButtonLabel(zoomIn)}";
+            captureContext = ImGui.GetCurrentContext();
+            capturedDevice = device;
+            gamepadDrawAt = Environment.TickCount64;
+            // Wait for the game to acknowledge the native input block before accepting any actions.
+            return;
         }
-        if (!Gamepad.EnableGamepadNav) {
+        if (!TryReadBindings(out var currentConfirm, out var currentCancel)
+            || currentConfirm != confirm || currentCancel != cancel) {
             ReleaseGamepad();
             return;
         }
-        var input = new AethernetGamepadInput(gamepadArmed && ImGui.IsKeyPressed(gamepadConfirm.Key, false),
-            gamepadArmed && ImGui.IsKeyPressed(gamepadCancel.Key, false));
-        // A held Confirm from opening the game menu must be released before the first trip.
-        gamepadArmed |= Gamepad.Raw(gamepadConfirm.Button) == 0 && Gamepad.Raw(gamepadCancel.Button) == 0
-            && !ImGui.IsKeyDown(gamepadConfirm.Key) && !ImGui.IsKeyDown(gamepadCancel.Key);
-        Panel.DrawGamepad(System.SystemConfig, now, input, firstFrame);
-        if (Panel.IsDismissed || !game.Open || gamepadOpening != game.Opening || !Gamepad.EnableGamepadNav)
+        if (!game.GamepadInputSuspended)
+            return;
+        var input = ReadGamepad();
+        Panel.DrawGamepad(System.SystemConfig, now, input);
+        if (Panel.IsDismissed || !game.Open || opening != game.Opening || Gamepad.EnableGamepadNav)
             ReleaseGamepad();
         else
             gamepadDrawAt = Environment.TickCount64;
     }
 
-    private unsafe bool GamepadAvailable() {
-        var device = (PadDevice*)Gamepad.GamepadInputAddress;
-        return (ImGui.GetIO().BackendFlags & ImGuiBackendFlags.HasGamepad) != 0
-            && device != null && device->ActiveGamepadDeviceIndex >= 0
-            && device->ActiveGamepadDeviceIndex < device->GamepadDevices.Count;
+    private bool CanUsePluginGamepad() {
+        var io = ImGui.GetIO();
+        // Dalamud signals its plugin gamepad setting through HasGamepad. Device() checks device availability.
+        return (io.BackendFlags & ImGuiBackendFlags.HasGamepad) != 0 && !Gamepad.EnableGamepadNav
+            && (io.ConfigFlags & ImGuiConfigFlags.NavEnableGamepad) == 0;
     }
 
-    private (GamepadButtons Button, ImGuiKey Key) FaceButton(
-        PadButtonValue action, (SystemConfigOption Option, GamepadButtons Button, ImGuiKey Key) fallback) {
-        foreach (var button in FaceButtons)
-            if (GameConfig.TryGet(button.Option, out PadButtonValue value) && value == action)
-                return (button.Button, button.Key);
-        return (fallback.Button, fallback.Key);
+    private unsafe (nint Address, int Index, Guid Instance) Device() {
+        var framework = GameFramework.Instance();
+        if (framework == null || framework->WindowInactive || Service.GameGui.GameUiHidden)
+            return default;
+        var device = (PadDevice*)Gamepad.GamepadInputAddress;
+        if (device == null || !device->Settings.PadAvailable)
+            return default;
+        var index = device->ActiveGamepadDeviceIndex;
+        return index >= 0 && index < device->GamepadDevices.Count
+            ? ((nint)device, index, device->Settings.ActiveInstanceGuid) : default;
     }
+
+    private bool TryReadBindings(out GamepadButtons accept, out GamepadButtons back) {
+        accept = back = GamepadButtons.None;
+        foreach (var (option, button) in ConfigurableButtons) {
+            if (!GameConfig.TryGet(option, out PadButtonValue value))
+                continue;
+            if (value == PadButtonValue.Accept)
+                accept |= button;
+            else if (value == PadButtonValue.Cancel)
+                back |= button;
+        }
+        return accept != GamepadButtons.None && back != GamepadButtons.None;
+    }
+
+    private static GamepadButtons ReserveButton(GamepadButtons preferred, ref GamepadButtons reserved) {
+        if ((reserved & preferred) != 0) {
+            foreach (var (_, button) in ConfigurableButtons) {
+                if ((reserved & button) != 0 || button is GamepadButtons.L1 or GamepadButtons.R1
+                    or GamepadButtons.L2 or GamepadButtons.R2)
+                    continue;
+                preferred = button;
+                break;
+            }
+        }
+        if ((reserved & preferred) != 0)
+            return GamepadButtons.None;
+        reserved |= preferred;
+        return preferred;
+    }
+
+    private static string ButtonLabel(GamepadButtons button) => button switch {
+        GamepadButtons.South => "A/×",
+        GamepadButtons.East => "B/○",
+        GamepadButtons.West => "X/□",
+        GamepadButtons.North => "Y/△",
+        _ => button.ToString(),
+    };
+
+    private AethernetGamepadInput ReadGamepad() {
+        var held = GamepadButtons.None;
+        foreach (var button in Buttons)
+            if (Gamepad.Raw(button) != 0)
+                held |= button;
+        // Dalamud samples raw input regardless of global ImGui navigation. Derive edges after handover.
+        var (pressedBits, repeatedBits) = padInput.Read((ushort)held, (ushort)(Directions | zoomOut | zoomIn),
+            Environment.TickCount64);
+        var pressed = (GamepadButtons)pressedBits;
+        var repeat = pressed | (GamepadButtons)repeatedBits;
+        var stick = Gamepad.LeftStick / 100f;
+        var magnitude = stick.Length();
+        var pan = magnitude <= .2f ? Vector2.Zero : new Vector2(-stick.X, stick.Y) / magnitude
+            * MathF.Min(1, (magnitude - .2f) / .8f);
+        return new(Pressed(pressed, confirm), Pressed(pressed, cancel),
+            Step(pressed, previousView, nextView), Step(repeat, GamepadButtons.DpadUp, GamepadButtons.DpadDown),
+            Step(repeat, GamepadButtons.DpadLeft, GamepadButtons.DpadRight), Pressed(pressed, GamepadButtons.DpadDown),
+            Pressed(pressed, GamepadButtons.DpadLeft), Step(repeat, zoomOut, zoomIn), pan, viewControls, zoomControls);
+    }
+
+    private static bool Pressed(GamepadButtons buttons, GamepadButtons button) => (buttons & button) != 0;
+
+    private static int Step(GamepadButtons buttons, GamepadButtons negative, GamepadButtons positive) =>
+        (Pressed(buttons, positive) ? 1 : 0) - (Pressed(buttons, negative) ? 1 : 0);
 
     internal AethernetGamepadStatus GamepadStatus(long opening) {
-        if (gamepadOpening != opening || !gamepadStarted)
+        if (this.opening != opening || !gamepadStarted)
             return AethernetGamepadStatus.Waiting;
         return gamepadDrawAt != 0 && Environment.TickCount64 - gamepadDrawAt < GamepadDrawTimeoutMs
-            && Gamepad.EnableGamepadNav ? AethernetGamepadStatus.Ready : AethernetGamepadStatus.Unavailable;
+            && !Gamepad.EnableGamepadNav && Device() == capturedDevice
+            ? AethernetGamepadStatus.Ready : AethernetGamepadStatus.Unavailable;
     }
 
     internal void ReleaseGamepad() {
-        if (ownsGamepadNav)
-            Gamepad.EnableGamepadNav = false;
-        ownsGamepadNav = gamepadArmed = false;
         gamepadDrawAt = 0;
+        captureContext = default;
+        padInput.Reset();
     }
 
     public override void OnClose() => ReleaseGamepad();

@@ -29,9 +29,9 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private readonly AethernetMirrorState state = new();
     private readonly CommandHandler resetCommand, diagnosticsCommand;
     [PluginService] private IChatGui ChatGui { get; set; } = null!;
-    private nint liveAddon, shiftedAddon;
+    private nint liveAddon, shiftedAddon, blockedGamepadAddon;
     private long opening;
-    private bool disposed;
+    private bool disposed, nativeWasVisible, padClosing;
     private int misses;
     private long flagsOpening = -1;
     private long closeRequestedAt;
@@ -45,10 +45,11 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     public AethernetSnapshot? Snapshot => state.Snapshot;
     public string Reason => state.Reason;
     public long Opening => opening;
+    internal bool GamepadInputSuspended => IsNativeGamepadSuppressed(Live());
     private static double Now => Environment.TickCount64 / 1000d;
     private static bool BetweenAreas => Service.Condition[ConditionFlag.BetweenAreas]
         || Service.Condition[ConditionFlag.BetweenAreas51];
-    internal static bool GamepadMode => UIModule.Instance() == null || UIModule.Instance()->IsPadModeEnabled();
+    internal static bool GamepadMode => UIModule.Instance() is var module && module != null && module->IsPadModeEnabled();
     private bool Enabled => !disposed && enabled() && System.SystemConfig.IsGratis && Service.ClientState.IsLoggedIn;
 
     internal AethernetGame(Func<bool> enabled, Func<bool> canPresent, Func<IEnumerable<PlaceEntry>> places,
@@ -67,6 +68,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         };
         System.CommandManager.RegisterCommand(resetCommand);
         System.CommandManager.RegisterCommand(diagnosticsCommand);
+        Service.AddonLifecycle.RegisterListener(AddonEvent.PreSetup, AddonName, OnLifecycle);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PostSetup, AddonName, OnLifecycle);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreShow, AddonName, OnLifecycle);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreClose, AddonName, OnLifecycle);
@@ -118,70 +120,80 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         return (nint)addon == liveAddon ? addon : null;
     }
 
+    private void BeginOpening(AddonTeleportTown* addon) {
+        RestorePosition(Live());
+        releaseGamepad();
+        state.FinalizeNative();
+        liveAddon = (nint)addon;
+        nativeWasVisible = addon->IsVisible;
+        padClosing = false;
+        misses = 0;
+        closeRequestedAt = 0;
+        traced.Clear();
+        opening++;
+        state.Show();
+    }
+
+    private void FinishClosing(AddonTeleportTown* addon) {
+        RestorePosition(addon);
+        releaseGamepad();
+        state.FinalizeNative();
+        nativeWasVisible = padClosing = false;
+        closeRequestedAt = 0;
+        misses = 0;
+    }
+
     private void OnLifecycle(AddonEvent type, AddonArgs args) {
         if (disposed) return;
         var addon = (AddonTeleportTown*)args.Addon.Address;
         try {
+            if (type == AddonEvent.PreSetup) {
+                if (addon != null && (nint)addon == liveAddon)
+                    FinishClosing(addon);
+                return;
+            }
             if (type == AddonEvent.PostSetup) {
                 if (addon == null || addon != Native()) {
                     Service.Log.Information($"[Gratis aethernet] PostSetup ignored: addon {(nint)addon:X} native {(nint)Native():X}");
                     return;
                 }
-                traced.Clear();
                 lifecycleTrace.Clear();
-                releaseGamepad();
-                if ((nint)addon != liveAddon) RestorePosition(Live());
-                state.FinalizeNative();
-                liveAddon = (nint)addon;
-                misses = 0;
-                closeRequestedAt = 0;
-                opening++;
-                state.Show();
+                BeginOpening(addon);
                 Trace("PostSetup observed");
                 RecordLifecycle("setup", addon);
             }
             if (liveAddon == 0 || (nint)addon != liveAddon) return;
             if (type == AddonEvent.PreFinalize) {
-                releaseGamepad();
                 RecordLifecycle("finalize", addon);
-                state.FinalizeNative();
-                liveAddon = shiftedAddon = 0;
-                closeRequestedAt = 0;
+                FinishClosing(addon);
+                liveAddon = 0;
                 return;
             }
-            if (type == AddonEvent.PreHide) {
-                releaseGamepad();
-                RecordLifecycle("hide", addon);
-                closeRequestedAt = 0;
-                misses = 0;
-                Apply(state.Hide(shiftedAddon == (nint)addon), addon);
-                return;
-            }
-            if (type == AddonEvent.PreClose) {
-                releaseGamepad();
-                RecordLifecycle("close", addon);
+            if (type is AddonEvent.PreHide or AddonEvent.PreClose) {
+                RecordLifecycle(type == AddonEvent.PreHide ? "hide" : "close", addon);
                 if (!state.Released && (state.Open || shiftedAddon == (nint)addon)) {
                     closeRequestedAt = Environment.TickCount64;
                     Apply(state.Close("Aethernet window is closing", shiftedAddon == (nint)addon), addon);
                 }
+                releaseGamepad();
                 return;
             }
             if (type is AddonEvent.PostHide or AddonEvent.PostClose) {
                 RecordLifecycle(type == AddonEvent.PostHide ? "hidden" : "closed", addon);
-                if (state.SuppressingClose) Apply(AethernetMirrorAction.PushOffscreen, addon);
+                if (!addon->IsVisible)
+                    FinishClosing(addon);
+                else if (state.SuppressingClose)
+                    Apply(AethernetMirrorAction.PushOffscreen, addon);
                 return;
             }
             if (type == AddonEvent.PostDraw) {
-                if (state.SuppressingClose && !RootOffscreen(addon)) RecordLifecycle("draw reset", addon);
+                if (state.SuppressingClose && !padClosing && !RootOffscreen(addon)) RecordLifecycle("draw reset", addon);
                 return;
             }
             if (type == AddonEvent.PreShow) {
                 RecordLifecycle("show", addon);
-                if (state.Show(addon->IsVisible)) {
-                    opening++;
-                    misses = 0;
-                    closeRequestedAt = 0;
-                }
+                if (!state.NativeOpen || nativeWasVisible && !addon->IsVisible)
+                    BeginOpening(addon);
             }
             Refresh(addon, type == AddonEvent.PreDraw);
         }
@@ -193,9 +205,8 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         try {
             var addon = Live();
             if (addon == null) {
-                releaseGamepad();
-                state.FinalizeNative();
-                liveAddon = shiftedAddon = 0;
+                FinishClosing(null);
+                liveAddon = 0;
                 return;
             }
             if (closeRequestedAt != 0 && Environment.TickCount64 - closeRequestedAt >= CloseGraceMs
@@ -213,6 +224,12 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void Refresh(AddonTeleportTown* addon, bool preDraw) {
+        if (addon->IsVisible)
+            nativeWasVisible = true;
+        else if (nativeWasVisible) {
+            FinishClosing(addon);
+            return;
+        }
         if (state.SuppressingClose) {
             if (Enabled && !Service.ClientState.IsPvP)
                 Apply(state.DrawClosing(preDraw), addon);
@@ -241,7 +258,8 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             Apply(watch, addon);
             return;
         }
-        if (pad && padStatus == AethernetGamepadStatus.Unavailable) {
+        if (pad && (padStatus == AethernetGamepadStatus.Unavailable
+            || blockedGamepadAddon != 0 && (!addon->IsVisible || !IsNativeGamepadSuppressed(addon)))) {
             releaseGamepad();
             Trace("gamepad navigation unavailable; restored native controls");
             Apply(state.Restore("Use the native aethernet controls"), addon);
@@ -263,11 +281,23 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             if (eligible) state.Publish(entries, current);
         }
         else if ((wasOpen || misses > 0) && !state.Released && on && !pvp && !pad && ++misses <= 5) return;
-        if (!pad || !state.Open || betweenAreas)
+        if (!pad || !state.Open || betweenAreas) {
+            if (blockedGamepadAddon != 0)
+                RestorePosition(addon);
             releaseGamepad();
+        }
         // Let the replacement draw and acquire gamepad input before moving the native list.
-        if (pad && padStatus != AethernetGamepadStatus.Ready && action == AethernetMirrorAction.PushOffscreen)
-            action = AethernetMirrorAction.Restore;
+        if (pad && action == AethernetMirrorAction.PushOffscreen) {
+            if (padStatus != AethernetGamepadStatus.Ready || !addon->IsVisible) {
+                Apply(AethernetMirrorAction.Restore, addon);
+                return;
+            }
+            if (preDraw && !TrySuspendNativeGamepad(addon)) {
+                releaseGamepad();
+                Apply(state.Restore("Use the native aethernet controls"), addon);
+                return;
+            }
+        }
         if (preDraw || action == AethernetMirrorAction.Restore) Apply(action, addon);
     }
 
@@ -384,13 +414,14 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             var addon = Live();
             if (addon != null) Refresh(addon, false);
             var context = new AethernetChooseContext(Enabled: Enabled, PvP: Service.ClientState.IsPvP,
-                BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || (nint)addon == shiftedAddon && shiftedAddon != 0
-                    && gamepadStatus(opening) == AethernetGamepadStatus.Ready,
+                BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || IsNativeGamepadSuppressed(addon)
+                    && RootOffscreen(addon) && gamepadStatus(opening) == AethernetGamepadStatus.Ready,
                 Eligible: state.Open,
                 CanPresent: canPresent(), NativeOpen: addon != null && addon->IsVisible && state.NativeOpen);
             var reason = state.Choose(entry, context, Now, FireNativeClick);
             if (state.Released && !state.SuppressingClose) {
                 RestorePosition(Live());
+                releaseGamepad();
                 if (state.LastError is { } error) Service.Log.Error(error, "Aethernet callback failed; restored native controls");
             }
             return reason;
@@ -415,6 +446,13 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void Apply(AethernetMirrorAction action, AddonTeleportTown* addon) {
+        if (action == AethernetMirrorAction.PushOffscreen && state.SuppressingClose
+            && (padClosing || blockedGamepadAddon != 0 || GamepadMode)) {
+            // Closing or entering travel gives the native window back with both position and input restored.
+            padClosing = true;
+            RestorePosition(addon);
+            return;
+        }
         if (action == AethernetMirrorAction.Restore) RestorePosition(addon);
         else if (action == AethernetMirrorAction.PushOffscreen && addon != null && addon->RootNode != null) {
             addon->RootNode->SetPositionFloat(-9001, -9001);
@@ -422,12 +460,40 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         }
     }
 
+    private bool TrySuspendNativeGamepad(AddonTeleportTown* addon) {
+        if (blockedGamepadAddon != 0)
+            return IsNativeGamepadSuppressed(addon);
+        if (addon->NumBlockingAddons != 0 || addon->ShouldIgnoreInputs())
+            return false;
+        // Offscreen native addons can still receive pad input. Use the same input block as a modal addon.
+        addon->NumBlockingAddons++;
+        blockedGamepadAddon = (nint)addon;
+        if (IsNativeGamepadSuppressed(addon))
+            return true;
+        ReleaseNativeGamepad(addon);
+        return false;
+    }
+
+    private bool IsNativeGamepadSuppressed(AddonTeleportTown* addon) => addon != null
+        && (nint)addon == blockedGamepadAddon && addon->NumBlockingAddons == 1 && addon->ShouldIgnoreInputs();
+
+    private void ReleaseNativeGamepad(AddonTeleportTown* addon) {
+        if (addon != null && (nint)addon == blockedGamepadAddon && addon->NumBlockingAddons > 0)
+            addon->NumBlockingAddons--;
+        blockedGamepadAddon = 0;
+    }
+
     private void RestorePosition(AddonTeleportTown* addon, bool force = false) {
-        if (addon != null && (force || shiftedAddon == (nint)addon) && addon->RootNode != null) {
-            RecordLifecycle("restore", addon);
-            addon->RootNode->SetPositionFloat(addon->X, addon->Y);
+        try {
+            if (addon != null && (force || shiftedAddon == (nint)addon) && addon->RootNode != null) {
+                RecordLifecycle("restore", addon);
+                addon->RootNode->SetPositionFloat(addon->X, addon->Y);
+            }
         }
-        shiftedAddon = 0;
+        finally {
+            shiftedAddon = 0;
+            ReleaseNativeGamepad(addon);
+        }
     }
 
     public void CloseNative() {
@@ -443,13 +509,24 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         if (addon == null || !state.Open && shiftedAddon != (nint)addon) return;
         try {
             if (!addon->IsVisible) {
-                Apply(state.Hide(shiftedAddon == (nint)addon), addon);
+                FinishClosing(addon);
                 return;
             }
             Apply(state.Close("Closed by the player", shiftedAddon == (nint)addon), addon);
             closeRequestedAt = Environment.TickCount64;
+            var generation = opening;
             var accepted = addon->Close(true);
-            RecordLifecycle(accepted ? "request accepted" : "request declined", Live());
+            if (opening != generation)
+                return;
+            var remaining = Live();
+            RecordLifecycle(accepted ? "request accepted" : "request declined", remaining);
+            releaseGamepad();
+            if (remaining == null || !remaining->IsVisible)
+                FinishClosing(remaining);
+            else if (!accepted) {
+                closeRequestedAt = 0;
+                Apply(state.Restore(), remaining);
+            }
         }
         catch (Exception error) { closeRequestedAt = 0; Fail(error); }
     }
