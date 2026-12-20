@@ -31,7 +31,7 @@ public static class TextDrawing {
     public static string LastDraw { get; private set; } = "lastDraw=none";
     public static Vector2 Measure(string text, float wrap = 0, float pixels = 0, bool tabularDigits = false) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.TextMeasure);
-        using var fallback = ContainsGlyphs(text) ? null : MapDrawContext.Current.PushDefaultTextFont();
+        using var fallback = PushFallback(text);
         return tabularDigits && MapDrawContext.Current.Config.IsGratis
             ? Tabular(default, Vector2.Zero, 0, text, DrawSize(pixels), false)
             : DrawBinding.MeasureText(DrawSize(pixels), text, wrap);
@@ -45,7 +45,7 @@ public static class TextDrawing {
     public static void Draw(ImDrawListPtr list, Vector2 position, uint colour, string text, float wrap = 0,
         float pixels = 0, bool tabularDigits = false) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.TextDraw);
-        using var fallback = ContainsGlyphs(text) ? null : MapDrawContext.Current.PushDefaultTextFont();
+        using var fallback = PushFallback(text);
         lastNative = NativeSize;
         lastEffective = ImGui.GetFontSize();
         lastDrawSize = DrawSize(pixels);
@@ -66,7 +66,7 @@ public static class TextDrawing {
     internal static void DrawOutlined(ImDrawListPtr list, Vector2 position, uint colour, uint outline, string text,
         float pixels) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.TextDraw);
-        using var fallback = ContainsGlyphs(text) ? null : MapDrawContext.Current.PushDefaultTextFont();
+        using var fallback = PushFallback(text);
         var font = ImGui.GetFont();
         lastNative = font.FontSize;
         lastEffective = ImGui.GetFontSize();
@@ -142,6 +142,9 @@ public static class TextDrawing {
     private static nint checkedFont;
     private static int checkedFrame = -1;
     private static bool checkedResult;
+    internal static IDisposable? PushFallback(string text) =>
+        ContainsGlyphs(text) ? null : MapDrawContext.Current.PushDefaultTextFont();
+
     private static bool ContainsGlyphs(string text) {
         var font = DrawBinding.FontId(ImGui.GetFont());
         var frame = ImGui.GetFrameCount();
@@ -162,4 +165,34 @@ public static class TextDrawing {
     public static string SampleDiagnostics() =>
         LastDraw = $"lastNative/effective={lastNative:0.##}/{lastEffective:0.##} "
         + $"drawScale={(lastNative > 0 ? lastDrawSize / lastNative : 1):0.###}";
+}
+
+internal readonly ref struct LocationText(string text, bool useFallback = true) {
+    private readonly float size = ImGui.GetFontSize();
+    private readonly IDisposable? fallback = useFallback ? TextDrawing.PushFallback(text) : null;
+
+    public float FitScale => ImGui.GetFontSize() / size;
+    public float Width => DrawBinding.MeasureText(size, text).X;
+    public string Fit(ActionLabelCache cache, float width) => cache.Fit(text, width * FitScale);
+    public void Dispose() => fallback?.Dispose();
+
+    public void Draw(ImDrawListPtr list, Vector2 at, uint ink, string value) {
+#if GRATIS_PREVIEW
+        var first = list.VtxBuffer.Size;
+#endif
+        if (fallback is null)
+            list.AddText(at, ink, value);
+        else {
+            DrawBinding.PushFontTexture(list);
+            try {
+                list.AddText(ImGui.GetFont(), size, at, ink, value);
+            }
+            finally {
+                DrawBinding.PopTexture(list);
+            }
+        }
+#if GRATIS_PREVIEW
+        TextDrawing.PreviewAfterDraw?.Invoke(list, value, first);
+#endif
+    }
 }

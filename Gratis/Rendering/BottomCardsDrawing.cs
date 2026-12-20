@@ -126,10 +126,14 @@ public static class BottomCardsDrawing {
         }
         float titleWidth;
         using (current.GetChromeFont(GratisTheme.TextSize * s, ChromeFontRole.Body)?.Push())
-            titleWidth = ImGui.CalcTextSize(LocationPrimary).X;
-        using (current.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Body)?.Push())
-            titleWidth = MathF.Max(titleWidth, MathF.Max(ImGui.CalcTextSize(LocationSecondary).X,
-                ImGui.CalcTextSize(LocationRegion).X));
+        using (var primary = new LocationText(LocationPrimary, c.IsGratis))
+            titleWidth = primary.Width;
+        using (current.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Body)?.Push()) {
+            using (var secondary = new LocationText(LocationSecondary, c.IsGratis))
+                titleWidth = MathF.Max(titleWidth, secondary.Width);
+            using var region = new LocationText(LocationRegion, c.IsGratis);
+            titleWidth = MathF.Max(titleWidth, region.Width);
+        }
         var upReserve = LocationMenuDrawing.UpReserve(s);
         titleWidth = Math.Clamp(MathF.Ceiling(titleWidth) + 26 * s + (upReserve > 0 ? upReserve - 12 * s : 0), 96 * s, 360 * s);
         var coordWidth = requestedCoordinates;
@@ -177,19 +181,23 @@ public static class BottomCardsDrawing {
             ? Vector4.Lerp(GratisTheme.Secondary, GratisTheme.Primary, .75f) : GratisTheme.Secondary);
         using (c.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Body)?.Push()) {
             if (threeLines) {
-                var shownRegion = regionLabel.Fit(LocationRegion, textWidth);
+                using var region = new LocationText(LocationRegion, c.Config.IsGratis);
+                var shownRegion = region.Fit(regionLabel, textWidth);
                 otherLineCut = shownRegion != LocationRegion;
-                DrawLine(list, pos + new Vector2(12, 5) * s, detail, shownRegion);
+                region.Draw(list, pos + new Vector2(12, 5) * s, detail, shownRegion);
             }
-            var shownSecondary = secondaryLabel.Fit(LocationSecondary, textWidth);
+            using var secondary = new LocationText(LocationSecondary, c.Config.IsGratis);
+            var shownSecondary = secondary.Fit(secondaryLabel, textWidth);
             otherLineCut |= shownSecondary != LocationSecondary;
-            DrawLine(list, pos + new Vector2(12, threeLines ? 20 : 8) * s, detail, shownSecondary);
+            secondary.Draw(list, pos + new Vector2(12, threeLines ? 20 : 8) * s, detail, shownSecondary);
         }
         using (c.GetChromeFont(GratisTheme.TextSize * s, ChromeFontRole.Body)?.Push()) {
-            var fitted = primaryLabel.Fit(LocationPrimary, textWidth);
+            var loneLineOffset = (size.Y - ImGui.GetFontSize()) / 2;
+            using var primary = new LocationText(LocationPrimary, c.Config.IsGratis);
+            var fitted = primary.Fit(primaryLabel, textWidth);
             LocationTruncated = fitted != LocationPrimary;
-            DrawLine(list, pos + new Vector2(12 * s,
-                threeLines ? 35 * s : LocationSecondary.Length > 0 ? 30 * s : (size.Y - ImGui.GetFontSize()) / 2),
+            primary.Draw(list, pos + new Vector2(12 * s,
+                threeLines ? 35 * s : LocationSecondary.Length > 0 ? 30 * s : loneLineOffset),
                 ImGui.GetColorU32(GratisTheme.Primary), fitted);
         }
         ImGui.SetCursorScreenPos(pos);
@@ -212,28 +220,21 @@ public static class BottomCardsDrawing {
             return;
         using (context.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Body)?.Push()) {
             var text = LocationPrimary;
-            var height = TextDrawing.Measure(text, width).Y;
+            using var fallback = TextDrawing.PushFallback(text);
+            var wrap = width;
+            var height = TextDrawing.Measure(text, wrap).Y;
             if (height > size.Y - pad) {
-                text = primaryLabel.Fit(text, width);
+                text = primaryLabel.Fit(text, width * ImGui.GetFontSize() / TextDrawing.NativeSize);
                 height = TextDrawing.Measure(text).Y;
+                wrap = 0;
             }
             LocationTruncated = text != LocationPrimary;
             TextDrawing.Draw(list, pos + new Vector2(pad, (size.Y - height) / 2),
-                ImGui.GetColorU32(GratisTheme.Primary), text, width);
+                ImGui.GetColorU32(GratisTheme.Primary), text, wrap);
         }
         ImGui.SetCursorScreenPos(pos);
         LocationMenuDrawing.Draw(locationBounds, LocationPrimary, LocationRegion, LocationSecondary,
             LocationTruncated || LocationRegion.Length > 0 || LocationSecondary.Length > 0, compact: true);
-    }
-
-    private static void DrawLine(ImDrawListPtr list, Vector2 at, uint ink, string text) {
-#if GRATIS_PREVIEW
-        var first = list.VtxBuffer.Size;
-#endif
-        list.AddText(at, ink, text);
-#if GRATIS_PREVIEW
-        TextDrawing.PreviewAfterDraw?.Invoke(list, text, first);
-#endif
     }
 
     public static void DrawCoordinates(Vector2? player, Vector2? cursor) {
