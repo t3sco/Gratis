@@ -18,9 +18,13 @@ using Lumina.Excel.Sheets;
 
 namespace Gratis.Controllers;
 
+internal enum AethernetGamepadStatus { Waiting, Ready, Unavailable }
+
 public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, IDisposable {
     public const string AddonName = "TelepotTown";
     private readonly Func<bool> enabled, canPresent;
+    private readonly Func<long, AethernetGamepadStatus> gamepadStatus;
+    private readonly global::System.Action releaseGamepad;
     private readonly Func<IEnumerable<PlaceEntry>> places;
     private readonly AethernetMirrorState state = new();
     private readonly CommandHandler resetCommand, diagnosticsCommand;
@@ -44,13 +48,16 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private static double Now => Environment.TickCount64 / 1000d;
     private static bool BetweenAreas => Service.Condition[ConditionFlag.BetweenAreas]
         || Service.Condition[ConditionFlag.BetweenAreas51];
-    private static bool PadMode => UIModule.Instance() == null || UIModule.Instance()->IsPadModeEnabled();
+    internal static bool GamepadMode => UIModule.Instance() == null || UIModule.Instance()->IsPadModeEnabled();
     private bool Enabled => !disposed && enabled() && System.SystemConfig.IsGratis && Service.ClientState.IsLoggedIn;
 
-    public AethernetGame(Func<bool> enabled, Func<bool> canPresent, Func<IEnumerable<PlaceEntry>> places) {
+    internal AethernetGame(Func<bool> enabled, Func<bool> canPresent, Func<IEnumerable<PlaceEntry>> places,
+        Func<long, AethernetGamepadStatus> gamepadStatus, global::System.Action releaseGamepad) {
         this.enabled = enabled ?? throw new ArgumentNullException(nameof(enabled));
         this.canPresent = canPresent ?? throw new ArgumentNullException(nameof(canPresent));
         this.places = places ?? throw new ArgumentNullException(nameof(places));
+        this.gamepadStatus = gamepadStatus;
+        this.releaseGamepad = releaseGamepad;
         Service.PluginInterface.Inject(this);
         resetCommand = new CommandHandler {
             ActivationPath = "/aethernet/reset", Delegate = _ => Restore(),
@@ -122,6 +129,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
                 }
                 traced.Clear();
                 lifecycleTrace.Clear();
+                releaseGamepad();
                 if ((nint)addon != liveAddon) RestorePosition(Live());
                 state.FinalizeNative();
                 liveAddon = (nint)addon;
@@ -134,6 +142,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             }
             if (liveAddon == 0 || (nint)addon != liveAddon) return;
             if (type == AddonEvent.PreFinalize) {
+                releaseGamepad();
                 RecordLifecycle("finalize", addon);
                 state.FinalizeNative();
                 liveAddon = shiftedAddon = 0;
@@ -141,6 +150,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
                 return;
             }
             if (type == AddonEvent.PreHide) {
+                releaseGamepad();
                 RecordLifecycle("hide", addon);
                 closeRequestedAt = 0;
                 misses = 0;
@@ -148,6 +158,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
                 return;
             }
             if (type == AddonEvent.PreClose) {
+                releaseGamepad();
                 RecordLifecycle("close", addon);
                 if (!state.Released && (state.Open || shiftedAddon == (nint)addon)) {
                     closeRequestedAt = Environment.TickCount64;
@@ -182,6 +193,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         try {
             var addon = Live();
             if (addon == null) {
+                releaseGamepad();
                 state.FinalizeNative();
                 liveAddon = shiftedAddon = 0;
                 return;
@@ -202,7 +214,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
 
     private void Refresh(AddonTeleportTown* addon, bool preDraw) {
         if (state.SuppressingClose) {
-            if (Enabled && !Service.ClientState.IsPvP && !PadMode)
+            if (Enabled && !Service.ClientState.IsPvP)
                 Apply(state.DrawClosing(preDraw), addon);
             else {
                 closeRequestedAt = 0;
@@ -217,14 +229,22 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         }
         var on = Enabled;
         var pvp = Service.ClientState.IsPvP;
-        var pad = !pvp && on && PadMode;
-        var present = on && !pvp && !pad && canPresent();
+        var pad = GamepadMode;
+        var padStatus = pad ? gamepadStatus(opening) : AethernetGamepadStatus.Waiting;
+        var present = on && !pvp && canPresent();
         var betweenAreas = BetweenAreas;
         var watch = present ? state.Watch(Now, betweenAreas) : AethernetMirrorAction.None;
         if (watch != AethernetMirrorAction.None) {
+            releaseGamepad();
             if (state.SuppressingClose) closeRequestedAt = Environment.TickCount64;
             else Service.Log.Warning(state.Reason);
             Apply(watch, addon);
+            return;
+        }
+        if (pad && padStatus == AethernetGamepadStatus.Unavailable) {
+            releaseGamepad();
+            Trace("gamepad navigation unavailable; restored native controls");
+            Apply(state.Restore("Use the native aethernet controls"), addon);
             return;
         }
         AethernetEntry[] entries = [];
@@ -237,12 +257,17 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
                 + $" released={state.Released} ready={addon != null && addon->IsReady} betweenAreas={betweenAreas} read={why}");
         else Trace($"eligible, {entries.Length} entries, current {current}");
         var wasOpen = state.Open;
-        var action = state.Draw(on, eligible, present, pad, pvp);
+        var action = state.Draw(on, eligible, present, pvp);
         if (state.Open) {
             misses = 0;
             if (eligible) state.Publish(entries, current);
         }
         else if ((wasOpen || misses > 0) && !state.Released && on && !pvp && !pad && ++misses <= 5) return;
+        if (!pad || !state.Open || betweenAreas)
+            releaseGamepad();
+        // Let the replacement draw and acquire gamepad input before moving the native list.
+        if (pad && padStatus != AethernetGamepadStatus.Ready && action == AethernetMirrorAction.PushOffscreen)
+            action = AethernetMirrorAction.Restore;
         if (preDraw || action == AethernetMirrorAction.Restore) Apply(action, addon);
     }
 
@@ -359,7 +384,9 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             var addon = Live();
             if (addon != null) Refresh(addon, false);
             var context = new AethernetChooseContext(Enabled: Enabled, PvP: Service.ClientState.IsPvP,
-                BetweenAreas: BetweenAreas, PadMode: PadMode, Eligible: state.Open,
+                BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || (nint)addon == shiftedAddon && shiftedAddon != 0
+                    && gamepadStatus(opening) == AethernetGamepadStatus.Ready,
+                Eligible: state.Open,
                 CanPresent: canPresent(), NativeOpen: addon != null && addon->IsVisible && state.NativeOpen);
             var reason = state.Choose(entry, context, Now, FireNativeClick);
             if (state.Released && !state.SuppressingClose) {
@@ -428,6 +455,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     public void Restore() {
+        releaseGamepad();
         closeRequestedAt = 0;
         var addon = Native();
         state.Restore(nativeHidden: state.SuppressingClose && (addon == null || !addon->IsVisible));
@@ -435,6 +463,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void Fail(Exception error) {
+        releaseGamepad();
         state.Fault(error);
         RestorePosition(Live());
         Service.Log.Error(error, "Aethernet failed; restored native controls");
@@ -450,6 +479,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             Service.AddonLifecycle.UnregisterListener(OnLifecycle);
             System.CommandManager.RemoveCommand(resetCommand);
             System.CommandManager.RemoveCommand(diagnosticsCommand);
+            releaseGamepad();
         }
     }
 }

@@ -8,7 +8,7 @@ namespace Gratis.Controllers;
 public enum AethernetMirrorAction { None, PushOffscreen, Restore }
 
 public readonly record struct AethernetChooseContext(bool FrameworkThread = true, bool Enabled = true,
-    bool PvP = false, bool BetweenAreas = false, bool PadMode = false, bool Eligible = true,
+    bool PvP = false, bool BetweenAreas = false, bool GamepadReady = true, bool Eligible = true,
     bool CanPresent = true, bool NativeOpen = true);
 
 public static class AethernetNativeClick {
@@ -48,8 +48,8 @@ public sealed class AethernetMirrorState {
         return true;
     }
 
-    public AethernetMirrorAction Draw(bool enabled, bool eligible, bool canPresent, bool padMode, bool pvp) {
-        Open = !Disposed && NativeOpen && !Released && enabled && canPresent && !padMode && !pvp
+    public AethernetMirrorAction Draw(bool enabled, bool eligible, bool canPresent, bool pvp) {
+        Open = !Disposed && NativeOpen && !Released && enabled && canPresent && !pvp
             && (eligible || Pending);
         if (!Open) {
             Clear();
@@ -118,7 +118,7 @@ public sealed class AethernetMirrorState {
         if (context.PvP) return "Aethernet unavailable in PvP";
         if (context.BetweenAreas) return "Changing areas";
         if (!context.Enabled) return "Gratis aethernet window is disabled";
-        if (context.PadMode) return "Use the native aethernet controls in gamepad mode";
+        if (!context.GamepadReady) return "Use the native aethernet controls";
         if (!context.NativeOpen || !NativeOpen) return "Aethernet window is closed";
         if (Released) return Reason;
         if (!context.Eligible) return "This aethernet list is not supported";

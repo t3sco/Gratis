@@ -160,7 +160,8 @@ public sealed partial class SettingsLayout {
         Group("Map", "Journal replacement", Gratis);
         Add("QuestLogReplaceJournal", "Use the Gratis Quest Log instead of the game's Journal");
         Group("Map", "Aethernet", Gratis);
-        Add("UseAethernetWindow", "Use Gratis aethernet window");
+        Add("UseAethernetWindow", "Use Gratis aethernet window",
+            tip: "In Gamepad Mode this uses Dalamud's gamepad navigation. If plugin gamepad input is unavailable, the game's window stays available.");
         Group("Map", "Window");
         Add("WindowPresets", "Window presets",
             tip: "Save up to five named window sizes and positions. Pick one to apply it, "

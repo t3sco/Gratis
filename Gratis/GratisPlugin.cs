@@ -71,8 +71,9 @@ public sealed class GratisPlugin : IDalamudPlugin {
         });
 
         aethernetGame = new AethernetGame(() => System.SystemConfig.UseAethernetWindow, CanPresentAethernet,
-            () => System.MapWindow.PlacePalette.Entries);
-        aethernetWindow = new AethernetWindow(aethernetGame, aethernetGame);
+            () => System.MapWindow.PlacePalette.Entries, opening => aethernetWindow!.GamepadStatus(opening),
+            () => aethernetWindow?.ReleaseGamepad());
+        aethernetWindow = new AethernetWindow(aethernetGame);
         aethernetWindow.Panel.Dismissed = aethernetGame.CloseNative;
         System.WindowManager.AddWindow(aethernetWindow);
 
@@ -131,8 +132,8 @@ public sealed class GratisPlugin : IDalamudPlugin {
 
     public void Dispose() {
         Release("aethernet", () => {
-            aethernetGame.Dispose();
-            aethernetWindow.Release();
+            try { aethernetGame.Dispose(); }
+            finally { aethernetWindow.Release(); }
         });
         Release("journal controller", () => {
             journalController.Dispose();

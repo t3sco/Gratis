@@ -58,12 +58,22 @@ public sealed partial class AethernetPanel {
         DrawTitle(list, content, s);
         var paneWidth = Map is not null && view.Total > 0 ? AethernetMapLayout.PaneWidth(content, ColumnWidth(s), s) : 0;
         var width = paneWidth > 0 ? ColumnWidth(s) : content;
+        if (gamepadInput is { } controller) {
+            HandleGamepad(controller, paneWidth > 0);
+            if (dismissed)
+                return;
+            DrawGamepadHint(content, s);
+        }
         var top = ImGui.GetCursorScreenPos();
         var height = ImGui.GetContentRegionAvail().Y;
         DrawCurrent(list, width, s);
         ImGui.Dummy(new(0, CardGap * s));
-        DrawFilter(width, s);
-        HandleChoiceKeys();
+        if (gamepadInput is not null && gamepadTab == GamepadTab.Search)
+            DrawGamepadSearch(width, s);
+        else
+            DrawFilter(width, s);
+        if (gamepadInput is null)
+            HandleChoiceKeys();
         ImGui.Dummy(new(0, FilterGap * s));
         var strip = StripText(now);
         var remaining = ImGui.GetContentRegionAvail();
@@ -78,7 +88,7 @@ public sealed partial class AethernetPanel {
             DrawMapPane(list, map, top + new Vector2(width + AethernetMapLayout.Gap * s, 0), new(paneWidth, height), s, now);
         else
             HideMap();
-        UpdateHighlight(Target(hovered ?? paneChoosable), now);
+        UpdateHighlight(Target(gamepadInput is null ? hovered ?? paneChoosable : null), now);
     }
 
     private void DrawTitle(ImDrawListPtr list, float width, float s) {
@@ -158,8 +168,10 @@ public sealed partial class AethernetPanel {
         ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarSize, 4 * s);
         ImGui.PushStyleVar(ImGuiStyleVar.ScrollbarRounding, GratisTheme.Radius.Pill(new Vector2(4 * s)));
         using var dim = FrameScopes.PushStyle(ImGuiStyleVar.Alpha, ImGui.GetStyle().Alpha * .55f, Busy);
-        UiMotion.Child("##aethernet-rows", new(size.X + 4 * s, size.Y),
-            ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollWithMouse);
+        var flags = ImGuiWindowFlags.NoBackground | ImGuiWindowFlags.NoScrollWithMouse;
+        if (gamepadInput is not null)
+            flags |= ImGuiWindowFlags.NoNavInputs;
+        UiMotion.Child("##aethernet-rows", new(size.X + 4 * s, size.Y), flags);
         try {
             var min = ImGui.GetWindowPos();
             ListBounds = new(min.X, min.Y, min.X + ImGui.GetWindowWidth(), min.Y + ImGui.GetWindowHeight());
@@ -240,7 +252,7 @@ public sealed partial class AethernetPanel {
                 UiMotion.ScrollToItem(scrollId);
             scrollToSelected = false;
         }
-        if (guided && guideScrolledFor != id) {
+        if (guided && guideScrolledFor != id && gamepadInput is null) {
             var top = ImGui.GetWindowPos().Y;
             var itemTop = ImGui.GetItemRectMin().Y;
             var itemBottom = ImGui.GetItemRectMax().Y;
@@ -310,7 +322,7 @@ public sealed partial class AethernetPanel {
         var context = MapDrawContext.Current;
         var muted = Vector4.Lerp(GratisTheme.Secondary, GratisTheme.Primary, .68f);
         var mid = guided ? size.Y - 15 * s : size.Y / 2;
-        if (row.Number > 0) {
+        if (row.Number > 0 && gamepadInput is null) {
             var badge = new Vector2(18 * s);
             var min = start + new Vector2(10 * s, mid - badge.Y / 2);
             list.AddRectFilled(min, min + badge, ImGui.GetColorU32(lifted

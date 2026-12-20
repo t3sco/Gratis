@@ -98,8 +98,8 @@ public sealed partial class AethernetPanel {
     private static float LayoutScale(Vector2 display) => MathF.Min(GratisTheme.ChromeScale,
         MathF.Min(MathF.Max(1, display.X) / MinWidth, MathF.Max(1, display.Y) / MinHeight));
 
-    public static Vector2 MinimumSize(Vector2 display) {
-        var size = new Vector2(MinWidth, MinHeight) * LayoutScale(display);
+    public static Vector2 MinimumSize(Vector2 display, bool gamepad = false) {
+        var size = new Vector2(MinWidth, MinHeight + (gamepad ? FieldHeight : 0)) * LayoutScale(display);
         return Vector2.Min(new(MathF.Ceiling(size.X), MathF.Ceiling(size.Y)), display);
     }
 
@@ -162,6 +162,8 @@ public sealed partial class AethernetPanel {
         GuideId = guideScrolledFor = 0;
         guideTipRow = null;
         guideScrollTries = 0;
+        gamepadTab = GamepadTab.Destinations;
+        searchCharacter = 0;
         GuideRowBounds = GuideChipBounds = Vector4.Zero;
         WindowBounds = CloseBounds = CardBounds = FilterBounds = ListBounds = Vector4.Zero;
         opens++;
@@ -271,13 +273,7 @@ public sealed partial class AethernetPanel {
             return;
         var step = (ImGui.IsKeyPressed(ImGuiKey.DownArrow) ? 1 : 0) - (ImGui.IsKeyPressed(ImGuiKey.UpArrow) ? 1 : 0);
         if (step != 0 && view.Choosable.Count > 0) {
-            var next = AethernetModel.Move(view, SelectedIndex, step);
-            if (next >= 0) {
-                hasSelection = true;
-                selectedByArrow = true;
-                selectedId = view.Choosable[next].Entry.AetheryteId;
-                scrollToSelected = true;
-            }
+            MoveSelection(step);
             return;
         }
         if (!CanChoose)
@@ -299,6 +295,14 @@ public sealed partial class AethernetPanel {
                 submitSelection = (previousNumbers & (1 << number)) != 0;
                 break;
             }
+    }
+
+    private void MoveSelection(int step) {
+        var next = AethernetModel.Move(view, SelectedIndex, step);
+        if (next < 0)
+            return;
+        hasSelection = selectedByArrow = scrollToSelected = true;
+        selectedId = view.Choosable[next].Entry.AetheryteId;
     }
 
     private void UpdateHighlight(AethernetEntry? candidate, double now) {
