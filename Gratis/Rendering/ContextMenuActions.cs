@@ -13,6 +13,7 @@ public interface IContextMenuActions {
     string MapName { get; }
     Vector2 Coordinates(Vector2 world);
     bool TrySetFlag(uint mapId, Vector2 world);
+    bool TryInsertFlagLink();
     ArrivalFlag? CurrentFlag { get; }
     void RemoveFlag();
     string MapLink(Vector2 world);
@@ -57,12 +58,20 @@ public sealed partial class ContextMenu {
             Notify("Flag changed. Try again.");
             return false;
         }
-        void PlaceFlag(bool share) {
+        void PlaceFlag(Action? afterPlacement = null) {
             if (!FlagUnchanged()) return;
             if (actions?.TrySetFlag(map, World) != true)
                 Notify("Flag not placed");
-            else if (share)
-                CopyFlagLink();
+            else
+                afterPlacement?.Invoke();
+        }
+        void AddFlagPlacementActions() {
+            if (actions == null) return;
+            Add("Set flag here", GratisIcons.Flag, () => PlaceFlag());
+            Add("Flag here and insert link in chat", GratisIcons.MessageSquare, () => PlaceFlag(() => {
+                if (!actions.TryInsertFlagLink())
+                    Notify("Flag placed. Chat input unavailable.");
+            }));
         }
         void UseFlag(bool share) {
             if (!FlagUnchanged() || actions == null || flag == null) return;
@@ -85,8 +94,8 @@ public sealed partial class ContextMenu {
                         host.Now));
             if (actions != null && marker.IsFlag)
                 Add("Remove flag", GratisIcons.Flag, () => UseFlag(false));
-            else if (actions != null)
-                Add("Set flag here", GratisIcons.Flag, () => PlaceFlag(false));
+            else
+                AddFlagPlacementActions();
             if (actions != null && marker.IsFlag)
                 Add("Copy flag link", GratisIcons.MessageSquare, () => UseFlag(true));
             else {
@@ -107,15 +116,14 @@ public sealed partial class ContextMenu {
             }
         }
         else {
-            if (actions != null)
-                Add("Set flag here", GratisIcons.Flag, () => PlaceFlag(false));
+            AddFlagPlacementActions();
             if (flag != null)
                 Add("Remove flag", GratisIcons.Flag, () => UseFlag(false));
             if (host.Config.Pins && MapDrawContext.Current.Assistance?.PinLayer is { } pins)
                 Add("Add pin here", GratisIcons.MapPin, () => pins.Edit(host.Renderer.ViewedMapId, World));
             Add("Copy coordinates", GratisIcons.Copy, CopyCoordinates);
             if (actions != null)
-                Add("Flag here and copy link", GratisIcons.MessageSquare, () => PlaceFlag(true));
+                Add("Flag here and copy link", GratisIcons.MessageSquare, () => PlaceFlag(CopyFlagLink));
             if (host.Config.TravelActions && MapDrawContext.Current.Assistance is { } assistance) {
                 Add("Show nearest aetheryte", GratisIcons.Compass, () => {
                     Spotlight();

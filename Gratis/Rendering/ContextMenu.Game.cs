@@ -49,6 +49,14 @@ internal sealed unsafe class GameContextMenuActions : IContextMenuActions {
         return true;
     }
 
+    public bool TryInsertFlagLink() {
+        var chat = AgentChatLog.Instance();
+        if (chat == null)
+            return false;
+        chat->InsertTextCommandParam(1048, false); // <flag>
+        return true;
+    }
+
     internal bool TryPlace(ArrivalFlag expected, uint? icon = null) {
         var agent = Agent;
         if (agent == null || !Service.ClientState.IsLoggedIn || Service.ObjectTable.LocalPlayer == null)
