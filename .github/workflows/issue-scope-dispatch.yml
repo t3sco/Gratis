@@ -1,0 +1,84 @@
+name: Dispatch issue scoping
+
+on:
+  issues:
+    types: [opened]
+  workflow_dispatch:
+    inputs:
+      issue_number:
+        description: Existing issue number to scope
+        required: true
+        type: number
+
+permissions: {}
+
+jobs:
+  dispatch:
+    if: github.repository == 't3sco/Gratis' && github.ref == 'refs/heads/master'
+    environment: gratis-issue-scoping
+    runs-on: ubuntu-latest
+    timeout-minutes: 2
+    steps:
+      - name: Send issue number to T3
+        env:
+          SCOPE_WEBHOOK_URL: ${{ secrets.GRATIS_T3_SCOPE_WEBHOOK }}
+        run: |
+          node --input-type=module <<'NODE'
+          import { readFileSync } from 'node:fs';
+
+          function fail(message) {
+            console.error(message);
+            process.exit(1);
+          }
+
+          let event;
+          try {
+            event = JSON.parse(readFileSync(process.env.GITHUB_EVENT_PATH, 'utf8'));
+          } catch {
+            fail('Could not read the GitHub event payload.');
+          }
+
+          const repository = 't3sco/Gratis';
+          if (process.env.GITHUB_REF !== 'refs/heads/master' || process.env.GITHUB_REPOSITORY !== repository ||
+              event?.repository?.full_name !== repository || event.repository.fork !== false) {
+            fail('The GitHub event is outside the Gratis default branch.');
+          }
+
+          const eventName = process.env.GITHUB_EVENT_NAME;
+          const manual = eventName === 'workflow_dispatch';
+          const opened = eventName === 'issues' && event.action === 'opened' && !event.issue?.pull_request;
+          if (!manual && !opened) fail('The GitHub event does not request issue scoping.');
+
+          const issue = manual ? event.inputs?.issue_number : event.issue?.number;
+          if (typeof issue !== 'number' && typeof issue !== 'string') fail('The GitHub event has no valid issue number.');
+          const issueNumber = Number(issue);
+          if (!/^[1-9]\d*$/.test(String(issue)) || !Number.isSafeInteger(issueNumber)) {
+            fail('The GitHub event has no valid issue number.');
+          }
+
+          if (!process.env.SCOPE_WEBHOOK_URL) fail('The GRATIS_T3_SCOPE_WEBHOOK repository secret is missing.');
+          let endpoint;
+          try {
+            endpoint = new URL(process.env.SCOPE_WEBHOOK_URL);
+          } catch {
+            fail('The T3 webhook URL is invalid.');
+          }
+          if (endpoint.protocol !== 'https:' || endpoint.username || endpoint.password) {
+            fail('The T3 webhook requires an HTTPS URL.');
+          }
+
+          let response;
+          try {
+            response = await fetch(endpoint, {
+              method: 'POST',
+              headers: { 'Content-Type': 'application/json' },
+              body: JSON.stringify({ repository, action: 'opened', issueNumber }),
+              redirect: 'error',
+              signal: AbortSignal.timeout(10_000),
+            });
+          } catch {
+            fail('The T3 webhook could not be reached.');
+          }
+          if (!response.ok) fail(`The T3 webhook returned HTTP ${response.status}.`);
+          console.log(`T3 accepted issue #${issueNumber} for scoping.`);
+          NODE
