@@ -12,7 +12,7 @@ public sealed partial class AethernetPanel {
     private static readonly string[] Digits = ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
     private string noMatchFor = "", noMatchText = "", countText = "";
     private int countFor = -1;
-    private bool rowWasPointed;
+    private bool rowWasPointed, drewFullMap;
 
     private string CountText() {
         if (countFor != view.Total) {
@@ -37,12 +37,14 @@ public sealed partial class AethernetPanel {
         ImGui.PopClipRect();
         rows.Clear();
         HeadingsDrawn = 0;
-        ListBounds = Vector4.Zero;
+        FilterBounds = ListBounds = Vector4.Zero;
         rowWasPointed = listPointed is not null;
         listPointed = null;
         GuideId = GuideTarget?.Invoke() ?? 0;
         GuideRowBounds = GuideChipBounds = Vector4.Zero;
         filterActive = ImGui.GetIO().WantTextInput;
+        if (gamepadInput is { } controller)
+            UpdateInputFocus(controller);
         HandleFilterKeys();
         if (dismissed)
             return;
@@ -63,18 +65,24 @@ public sealed partial class AethernetPanel {
         var width = paneWidth > 0 ? ColumnWidth(s) : content;
         var handled = false;
         if (gamepadInput is { } controller) {
-            handled = HandleGamepad(controller, hasMap);
+            handled = GamepadSelection && HandleGamepad(controller, hasMap);
             DrawGamepadHint(controller, content, s);
         }
         if (dismissed)
             return;
         var top = ImGui.GetCursorScreenPos();
         var height = ImGui.GetContentRegionAvail().Y;
-        if (GamepadMap && paneWidth == 0 && Map is { } fullMap) {
-            if (!handled)
-                HandleChoiceKeys();
-            DrawMapPane(list, fullMap, top, new(content, height), s, now);
-            UpdateHighlight(Target(GamepadSelection ? null : paneChoosable), now);
+        var fullMap = GamepadMap && GamepadSelection && paneWidth == 0 && hasMap;
+        if (drewFullMap != fullMap) {
+            drewFullMap = fullMap;
+            // A press in the previous layout cannot activate a destination in the new one.
+            rowPressedId = panePressedId = 0;
+            EndDrag();
+            suppressChoice = true;
+        }
+        if (fullMap && Map is { } mapOnly) {
+            DrawMapPane(list, mapOnly, top, new(content, height), s, now);
+            UpdateHighlight(Target(null), now);
             return;
         }
         DrawCurrent(list, width, s);

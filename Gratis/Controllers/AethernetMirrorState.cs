@@ -61,10 +61,17 @@ public sealed class AethernetMirrorState {
 
     public void Publish(IEnumerable<AethernetEntry> entries, int currentIndex) {
         if (!Open) return;
-        var copy = entries.Take(MaximumEntries).ToArray();
-        currentIndex = ClampCurrent(currentIndex, copy.Length);
-        if (Snapshot is { } old && old.CurrentIndex == currentIndex && old.Entries.SequenceEqual(copy)) return;
-        Snapshot = new AethernetSnapshot(Array.AsReadOnly(copy), currentIndex, ++Revision);
+        var array = entries as AethernetEntry[];
+        var candidate = array ?? entries.Take(MaximumEntries).ToArray();
+        var count = ClampCount(candidate.Length);
+        currentIndex = ClampCurrent(currentIndex, count);
+        if (Snapshot is { } old && old.CurrentIndex == currentIndex && old.Entries.Count == count) {
+            var i = 0;
+            while (i < count && old.Entries[i] == candidate[i]) i++;
+            if (i == count) return;
+        }
+        Snapshot = new AethernetSnapshot(Array.AsReadOnly(array == null ? candidate : candidate[..count]),
+            currentIndex, ++Revision);
     }
 
     private void Clear() {

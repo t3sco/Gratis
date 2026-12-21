@@ -19,7 +19,7 @@ public sealed partial class AethernetPanel {
     private enum GamepadTab { Destinations, Map, Search }
     private AethernetGamepadInput? gamepadInput;
     private GamepadTab gamepadTab;
-    private bool controllerFocused = true;
+    private bool controllerFocused = true, mapStickActive;
     private uint? submitMapSelection;
     private int mapMarkersFrame = -1;
     private int searchCharacter;
@@ -32,13 +32,31 @@ public sealed partial class AethernetPanel {
         finally { gamepadInput = null; }
     }
 
-    private bool HandleGamepad(AethernetGamepadInput input, bool hasMap) {
-        if (ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows) &&
-            (ImGui.GetIO().MouseDelta != Vector2.Zero || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
-            controllerFocused = false;
-        if (input.Confirm || input.ViewStep != 0 || input.Vertical != 0 || input.Horizontal != 0
-            || GamepadMap && (input.Zoom != 0 || input.Pan != Vector2.Zero))
+    private void UpdateInputFocus(AethernetGamepadInput input) {
+        var io = ImGui.GetIO();
+        var mouse = ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows)
+            && (io.MouseDelta != Vector2.Zero || io.MouseWheel != 0 || ImGui.IsMouseClicked(ImGuiMouseButton.Left));
+        var keyboard = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
+            && (io.InputQueueCharacters.Size != 0 || ImGui.IsKeyPressed(ImGuiKey.Escape, false)
+                || ImGui.IsKeyPressed(ImGuiKey.Tab, false) || ImGui.IsKeyPressed(ImGuiKey.Backspace)
+                || ImGui.IsKeyPressed(ImGuiKey.Enter, false) || ImGui.IsKeyPressed(ImGuiKey.KeypadEnter, false)
+                || ImGui.IsKeyPressed(ImGuiKey.UpArrow) || ImGui.IsKeyPressed(ImGuiKey.DownArrow));
+        var stick = input.Pan != Vector2.Zero;
+        if (input.Confirm || input.Cancel || input.ViewStep != 0 || input.Vertical != 0 || input.Horizontal != 0
+            || GamepadMap && input.Zoom != 0) {
             controllerFocused = true;
+        }
+        else if (mouse || keyboard) {
+            controllerFocused = false;
+            cropSelectionFor = 0;
+        }
+        else if (GamepadMap && stick && !mapStickActive) {
+            controllerFocused = true;
+        }
+        mapStickActive = stick;
+    }
+
+    private bool HandleGamepad(AethernetGamepadInput input, bool hasMap) {
         if (!hasMap && gamepadTab == GamepadTab.Map)
             gamepadTab = GamepadTab.Destinations;
         if (input.Cancel) {
@@ -82,8 +100,8 @@ public sealed partial class AethernetPanel {
 
     private bool SelectedMapMarker() => SelectedIndex is >= 0 and var index && HasMapMarker(view.Choosable[index]);
 
-    private bool HasMapMarker(AethernetRow row) => row.Entry.MapId != 0 && Map?.Info(row.Entry.MapId) is { } map
-        && AethernetMapLayout.Uv(row.Entry.World, map) is not null;
+    private bool HasMapMarker(AethernetRow row) => row.Entry is { MapId: not 0, World: { } world }
+        && Map?.Info(row.Entry.MapId) is { } map && AethernetMapLayout.Uv(world, map) is not null;
 
     private bool HandleGamepadSearch(AethernetGamepadInput input) {
         if (source.Snapshot is { } snapshot && searchCharacterRevision != snapshot.Revision) {

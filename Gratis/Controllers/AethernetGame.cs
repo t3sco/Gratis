@@ -120,6 +120,11 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         return (nint)addon == liveAddon ? addon : null;
     }
 
+    private static AgentTelepotTownData* NativeData(AddonTeleportTown* addon) {
+        var agent = AgentTelepotTown.Instance();
+        return agent != null && agent->AddonId == addon->Id ? agent->Data : null;
+    }
+
     private void BeginOpening(AddonTeleportTown* addon) {
         RestorePosition(Live());
         releaseGamepad();
@@ -268,19 +273,30 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         AethernetEntry[] entries = [];
         var current = -1;
         var why = "";
-        var eligible = !state.Released && present && addon != null && addon->IsReady && addon->RootNode != null
-            && !betweenAreas && TryRead(out entries, out current, out why);
-        if (!eligible)
-            Trace($"not eligible: enabled={on} isGratis={System.SystemConfig.IsGratis} pvp={pvp} pad={pad} present={present}"
-                + $" released={state.Released} ready={addon != null && addon->IsReady} betweenAreas={betweenAreas} read={why}");
-        else Trace($"eligible, {entries.Length} entries, current {current}");
+        var eligible = present && addon->IsReady && addon->RootNode != null && !betweenAreas;
+        if (preDraw) {
+            // Native draw maintains capture and position. Update and addon changes own the display snapshot.
+            eligible = eligible && state.Snapshot != null && NativeData(addon) != null;
+        }
+        else {
+            eligible = eligible && TryRead(addon, out entries, out current, out why);
+            if (eligible)
+                Trace($"eligible, {entries.Length} entries, current {current}");
+            else
+                Trace($"not eligible: enabled={on} isGratis={System.SystemConfig.IsGratis} pvp={pvp} pad={pad} present={present}"
+                    + $" ready={addon->IsReady} betweenAreas={betweenAreas} read={why}");
+        }
         var wasOpen = state.Open;
         var action = state.Draw(on, eligible, present, pvp);
         if (state.Open) {
             misses = 0;
-            if (eligible) state.Publish(entries, current);
+            if (eligible && !preDraw) state.Publish(entries, current);
         }
-        else if ((wasOpen || misses > 0) && !state.Released && on && !pvp && !pad && ++misses <= 5) return;
+        else if ((wasOpen || misses > 0) && !state.Released && on && !pvp && !pad) {
+            // Count failed reads. A native draw can start the grace period if the addon lost readiness first.
+            misses = preDraw ? Math.Max(1, misses) : misses + 1;
+            if (misses <= 5) return;
+        }
         if (!pad || !state.Open || betweenAreas) {
             if (blockedGamepadAddon != 0)
                 RestorePosition(addon);
@@ -334,18 +350,14 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private static string DescribeSheetRow(Aetheryte row) =>
         $" vs sheet group {row.AethernetGroup} isAetheryte {row.IsAetheryte} place {row.AethernetName.RowId} territory {row.Territory.RowId} map {row.Map.RowId}";
 
-    private bool TryRead(out AethernetEntry[] entries, out int current, out string why) {
+    private bool TryRead(AddonTeleportTown* addon, out AethernetEntry[] entries, out int current, out string why) {
         entries = [];
         current = -1;
         why = "";
-        if (!Service.Framework.IsInFrameworkUpdateThread || !state.NativeOpen || liveAddon == 0) { why = "not ready"; return false; }
+        if (!Service.Framework.IsInFrameworkUpdateThread) { why = "not ready"; return false; }
         if (!StandardTerritory()) { why = $"territory {Service.ClientState.TerritoryType} is not town/overworld"; return false; }
-        var agent = AgentTelepotTown.Instance();
-        if (agent == null || agent->Data == null) { why = "agent data missing"; return false; }
-        if (agent->AddonId != ((AddonTeleportTown*)liveAddon)->Id) {
-            why = $"agent addon id {agent->AddonId} != addon id {((AddonTeleportTown*)liveAddon)->Id}"; return false;
-        }
-        var data = agent->Data;
+        var data = NativeData(addon);
+        if (data == null) { why = $"no agent data for addon {addon->Id} (owner {NativeOwnerId()})"; return false; }
         var count = AethernetMirrorState.ClampCount(data->AetheryteCount);
         current = AethernetMirrorState.ClampCurrent(data->CurrentAetheryte, count);
         var ui = UIState.Instance();
@@ -356,6 +368,8 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         var knownPlaces = places().Where(p => p.Kind == PlaceKind.Aetheryte).ToArray();
         var result = new AethernetEntry[count];
         uint network = 0;
+        var hasUsableStop = false;
+        var hasUnusableAttunedStop = false;
         var ids = new HashSet<uint>();
         var flags = flagsOpening == opening ? null : new global::System.Text.StringBuilder();
         for (var i = 0; i < count; i++) {
@@ -396,13 +410,23 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             if (PlaceIndexBuilder.IsUnnamed(name)) { why = DescribeEntry(i, item) + $": unnamed '{name}'"; return false; }
             var place = knownPlaces.FirstOrDefault(p => p.AetheryteId == item.AetheryteId
                 && (p.MapId == item.MapId || item.MapId == 0));
+            var attuned = ui->IsAetheryteUnlocked(item.AetheryteId);
+            var unusable = item.IsUnusable;
             result[i] = new AethernetEntry(i, item.AetheryteId, name, group, place?.MapId ?? 0, place?.World,
-                ui->IsAetheryteUnlocked(item.AetheryteId), i == current, IsUnusable: false);
-            flags?.Append($" {i}:{(item.IsLocked ? "L" : "-")}{(item.IsUnusable ? "U" : "-")}{(result[i].Attuned ? "A" : "-")}");
+                attuned, i == current, unusable);
+            if (attuned && i != current) {
+                hasUsableStop |= !unusable;
+                hasUnusableAttunedStop |= unusable;
+            }
+            flags?.Append($" {i}:{(item.IsLocked ? "L" : "-")}{(unusable ? "U" : "-")}{(attuned ? "A" : "-")}");
         }
         if (flags != null) {
             Service.Log.Information($"[Gratis aethernet] opening {opening}: flags{flags}");
             flagsOpening = opening;
+        }
+        if (!hasUsableStop && hasUnusableAttunedStop) {
+            why = "all attuned destinations are marked unavailable; using native controls";
+            return false;
         }
         entries = result;
         return true;
@@ -414,8 +438,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             var addon = Live();
             if (addon != null) Refresh(addon, false);
             var context = new AethernetChooseContext(Enabled: Enabled, PvP: Service.ClientState.IsPvP,
-                BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || IsNativeGamepadSuppressed(addon)
-                    && RootOffscreen(addon) && gamepadStatus(opening) == AethernetGamepadStatus.Ready,
+                BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || OwnsGamepadInput(addon),
                 Eligible: state.Open,
                 CanPresent: canPresent(), NativeOpen: addon != null && addon->IsVisible && state.NativeOpen);
             var reason = state.Choose(entry, context, Now, FireNativeClick);
@@ -430,19 +453,47 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void FireNativeClick(int index) {
-        var address = liveAddon;
+        var addon = Live();
         var generation = opening;
+        var pad = GamepadMode;
+        var snapshot = state.Snapshot!;
+        var data = addon == null ? null : NativeData(addon);
+        if (data == null || index < 0 || index >= AethernetMirrorState.ClampCount(data->AetheryteCount))
+            throw new InvalidOperationException("Aethernet destinations changed before the request");
+        var expected = data->Entries[index];
+        // Keep TelepotTown's existing two-event path while the same request is still eligible.
         AethernetNativeClick.Send(index,
-            () => address != 0 && liveAddon == address && opening == generation && state.NativeOpen
-                && !state.Released && Live() != null,
+            () => CanDispatch(addon, generation, pad, snapshot, index, expected),
             (eventId, callbackData) => {
-                var addon = Live();
-                if (addon == null) throw new InvalidOperationException("Aethernet closed before the request");
                 var values = stackalloc AtkValue[2];
                 values[0] = new AtkValue { Type = AtkValueType.Int, Int = eventId };
                 values[1] = new AtkValue { Type = AtkValueType.UInt, UInt = callbackData };
                 addon->FireCallback(2, values, false);
             });
+    }
+
+    private bool CanDispatch(AddonTeleportTown* addon, long generation, bool pad, AethernetSnapshot snapshot,
+        int index, AgentTelepotTownData.AetheryteEntry expected) {
+        if (opening != generation || addon == null || addon != Live() || !state.NativeOpen || !state.Open
+            || !state.Pending || state.Released || BetweenAreas || !Enabled || Service.ClientState.IsPvP
+            || !canPresent() || !addon->IsVisible || !addon->IsReady || pad != GamepadMode
+            || pad && !OwnsGamepadInput(addon))
+            return false;
+        var data = NativeData(addon);
+        var ui = UIState.Instance();
+        if (data == null || ui == null)
+            return false;
+        var count = AethernetMirrorState.ClampCount(data->AetheryteCount);
+        var current = AethernetMirrorState.ClampCurrent(data->CurrentAetheryte, count);
+        if (count != snapshot.Entries.Count || current < 0 || current != snapshot.CurrentIndex || current == index
+            || data->Entries[current].AetheryteId != snapshot.Entries[current].AetheryteId
+            || data->Entries[current].TerritoryTypeId != Service.ClientState.TerritoryType)
+            return false;
+        var destination = data->Entries[index];
+        return destination.AetheryteId == snapshot.Entries[index].AetheryteId && !destination.IsUnusable
+            && destination.PlaceNameId == expected.PlaceNameId && destination.TerritoryTypeId == expected.TerritoryTypeId
+            && destination.MapId == expected.MapId && destination.IsAetheryte == expected.IsAetheryte
+            && ui->IsAetheryteUnlocked(destination.AetheryteId);
     }
 
     private void Apply(AethernetMirrorAction action, AddonTeleportTown* addon) {
@@ -468,20 +519,14 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         // Offscreen native addons can still receive pad input. Use the same input block as a modal addon.
         addon->NumBlockingAddons++;
         blockedGamepadAddon = (nint)addon;
-        if (IsNativeGamepadSuppressed(addon))
-            return true;
-        ReleaseNativeGamepad(addon);
-        return false;
+        return IsNativeGamepadSuppressed(addon);
     }
 
     private bool IsNativeGamepadSuppressed(AddonTeleportTown* addon) => addon != null
         && (nint)addon == blockedGamepadAddon && addon->NumBlockingAddons == 1 && addon->ShouldIgnoreInputs();
 
-    private void ReleaseNativeGamepad(AddonTeleportTown* addon) {
-        if (addon != null && (nint)addon == blockedGamepadAddon && addon->NumBlockingAddons > 0)
-            addon->NumBlockingAddons--;
-        blockedGamepadAddon = 0;
-    }
+    private bool OwnsGamepadInput(AddonTeleportTown* addon) => IsNativeGamepadSuppressed(addon)
+        && RootOffscreen(addon) && gamepadStatus(opening) == AethernetGamepadStatus.Ready;
 
     private void RestorePosition(AddonTeleportTown* addon, bool force = false) {
         try {
@@ -492,7 +537,9 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         }
         finally {
             shiftedAddon = 0;
-            ReleaseNativeGamepad(addon);
+            if (addon != null && (nint)addon == blockedGamepadAddon && addon->NumBlockingAddons > 0)
+                addon->NumBlockingAddons--;
+            blockedGamepadAddon = 0;
         }
     }
 

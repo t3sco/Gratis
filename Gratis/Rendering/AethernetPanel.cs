@@ -168,6 +168,7 @@ public sealed partial class AethernetPanel {
         guideScrollTries = 0;
         gamepadTab = GamepadTab.Destinations;
         controllerFocused = true;
+        mapStickActive = drewFullMap = false;
         searchCharacter = 0;
         searchCharacterRevision = -1;
         searchCharacters = [];

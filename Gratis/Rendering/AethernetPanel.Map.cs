@@ -42,7 +42,7 @@ public sealed partial class AethernetPanel {
     private string fitSource = "", fitResult = "";
     private float fitRoom;
     private readonly AethernetMapView mapView = new();
-    private uint viewFor;
+    private uint viewFor, cropSelectionFor;
     private bool dragCandidate, dragging, dragged, resetPressed;
     private Vector2 pressAt, dragLast;
 
@@ -73,7 +73,7 @@ public sealed partial class AethernetPanel {
     private void ResetMap() {
         mapFocus.Reset();
         mapView.Reset();
-        viewFor = 0;
+        viewFor = cropSelectionFor = 0;
         HideMap();
         mapMarkers.Clear();
         listPointed = null;
@@ -148,6 +148,7 @@ public sealed partial class AethernetPanel {
         MapShown = shown;
         if (shown != viewFor) {
             viewFor = shown;
+            cropSelectionFor = 0;
             mapView.Reset();
             EndDrag();
         }
@@ -241,6 +242,16 @@ public sealed partial class AethernetPanel {
             PanGamepadMap(size, crop, io.DeltaTime);
         mapView.Step(io.DeltaTime, UiMotion.Full);
         crop = mapView.Crop(defaultCrop, aspect);
+        if (GamepadMap && GamepadSelection && target is { } markerTarget && markerTarget.MapId == shown
+            && markerTarget.AetheryteId != cropSelectionFor && info is { } selectedMap
+            && AethernetMapLayout.Uv(markerTarget.World, selectedMap) is { } selectedUv) {
+            cropSelectionFor = markerTarget.AetheryteId;
+            if (selectedUv.X < crop.X || selectedUv.X > crop.Z || selectedUv.Y < crop.Y || selectedUv.Y > crop.W) {
+                mapView.Reset();
+                crop = defaultCrop;
+                MapResetBounds = resetBounds = Vector4.Zero;
+            }
+        }
         MapCrop = crop;
 
         var (imageMin, imageMax, uv0, uv1) = AethernetMapLayout.Image(crop, min, size);
