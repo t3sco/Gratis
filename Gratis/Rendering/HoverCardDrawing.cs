@@ -112,12 +112,12 @@ public static class HoverCardDrawing {
             var wrap = Math.Max(1, Math.Min(300 * scale, available.X - padding.X * 2 - swatch));
             Vector2 primary, secondary;
             using (context.GetChromeFont(titleSize, ChromeFontRole.Title)?.Push())
-                primary = DrawBinding.MeasureText(titleSize, entry.Title, wrap);
+                primary = MeasureText(titleSize, entry.Title, wrap);
             var split = Split(i, entry.Secondary);
             using (context.GetChromeFont(secondarySize, ChromeFontRole.Body)?.Push())
                 secondary = string.IsNullOrEmpty(entry.Secondary) ? Vector2.Zero
                     : split ? MeasureColumns(i, secondarySize, wrap, scale)
-                    : DrawBinding.MeasureText(secondarySize, entry.Secondary, wrap);
+                    : MeasureText(secondarySize, entry.Secondary, wrap);
             layout[i] = new(entry, swatch, primary, secondary);
             height += layout[i].Height(scale) + (i > 0 ? rowGap : 0);
             rows++;
@@ -138,7 +138,7 @@ public static class HoverCardDrawing {
             var hidden = shown.Count - rows;
             more = hidden == 0 ? "…" : trimmed ? $"…  +{hidden} more here" : $"+{hidden} more here";
             using (context.GetChromeFont(secondarySize, ChromeFontRole.Body)?.Push()) {
-                var moreSize = DrawBinding.MeasureText(secondarySize, more);
+                var moreSize = MeasureText(secondarySize, more);
                 width = moreSize.X;
                 height += rowGap + moreSize.Y;
             }
@@ -172,12 +172,9 @@ public static class HoverCardDrawing {
             y += layout[i].Height(scale) + rowGap;
         }
         if (more.Length > 0)
-            using (context.GetChromeFont(secondarySize, ChromeFontRole.Body)?.Push()) {
-                DrawBinding.PushFontTexture(list);
-                list.AddText(ImGui.GetFont(), secondarySize, new(position.X + padding.X, y),
+            using (context.GetChromeFont(secondarySize, ChromeFontRole.Body)?.Push())
+                DrawText(list, secondarySize, new(position.X + padding.X, y),
                     ImGui.GetColorU32(GratisTheme.Secondary with { W = fade }), more);
-                DrawBinding.PopTexture(list);
-            }
         list.PopClipRect();
         DrawBinding.PopTexture(list);
     }
@@ -212,7 +209,7 @@ public static class HoverCardDrawing {
             else
                 FlatMarkerDrawing.Shape(list, center, 6 * scale, shape, FlatMarkerDrawing.Color(shape), fade);
         }
-        list.AddText(ImGui.GetFont(), titleSize, text, ImGui.GetColorU32(GratisTheme.Primary with { W = fade }),
+        DrawText(list, titleSize, text, ImGui.GetColorU32(GratisTheme.Primary with { W = fade }),
             entry.Title, wrap);
         if (secondaryHeight <= 0 || string.IsNullOrEmpty(entry.Secondary))
             return;
@@ -222,10 +219,8 @@ public static class HoverCardDrawing {
             DrawColumns(list, row, at, columnWidth, secondaryHeight, secondarySize, wrap, scale, fade);
             return;
         }
-        DrawBinding.PushFontTexture(list);
-        list.AddText(ImGui.GetFont(), secondarySize, at, ImGui.GetColorU32(GratisTheme.Secondary with { W = fade }),
+        DrawText(list, secondarySize, at, ImGui.GetColorU32(GratisTheme.Secondary with { W = fade }),
             entry.Secondary, wrap);
-        DrawBinding.PopTexture(list);
     }
 
     private static bool Split(int row, string? text) {
@@ -252,7 +247,7 @@ public static class HoverCardDrawing {
         var cache = columns[row];
         var total = Vector2.Zero;
         for (var i = 0; i < cache.Left.Length; i++) {
-            var left = cache.Left[i].Length > 0 ? DrawBinding.MeasureText(size, cache.Left[i], wrap) : Vector2.Zero;
+            var left = cache.Left[i].Length > 0 ? MeasureText(size, cache.Left[i], wrap) : Vector2.Zero;
             var pill = cache.Right[i].Length > 0 ? Pill.Measure(cache.Right[i], PillFaces.Tag, scale) : Vector2.Zero;
             total.X = Math.Max(total.X, left.X + (pill.X > 0 ? 18 * scale + pill.X : 0));
             total.Y += ColumnTop(cache, i, scale) + Math.Max(left.Y, pill.Y);
@@ -267,20 +262,33 @@ public static class HoverCardDrawing {
         var y = origin.Y;
         for (var i = 0; i < cache.Left.Length; i++) {
             y += ColumnTop(cache, i, scale);
-            var left = cache.Left[i].Length > 0 ? DrawBinding.MeasureText(size, cache.Left[i], wrap) : Vector2.Zero;
+            var left = cache.Left[i].Length > 0 ? MeasureText(size, cache.Left[i], wrap) : Vector2.Zero;
             var pill = cache.Right[i].Length > 0 ? Pill.Measure(cache.Right[i], PillFaces.Tag, scale) : Vector2.Zero;
             var height = Math.Max(left.Y, pill.Y);
             if (y + height > origin.Y + availableHeight + .01f) break;
-            if (left.X > 0) {
-                DrawBinding.PushFontTexture(list);
-                list.AddText(ImGui.GetFont(), size, new(origin.X, y + (height - left.Y) / 2), colour,
-                    cache.Left[i], wrap);
-                DrawBinding.PopTexture(list);
-            }
+            if (left.X > 0)
+                DrawText(list, size, new(origin.X, y + (height - left.Y) / 2), colour, cache.Left[i], wrap);
             if (pill.X > 0)
                 Pill.Draw(list, new(origin.X + width - pill.X, y + (height - pill.Y) / 2), cache.Right[i],
                     PillFaces.Tag, scale, alpha: fade);
             y += height;
+        }
+    }
+
+    private static Vector2 MeasureText(float size, string text, float wrap = 0) {
+        using var fallback = TextDrawing.PushFallback(text);
+        return DrawBinding.MeasureText(size, text, wrap);
+    }
+
+    private static void DrawText(ImDrawListPtr list, float size, Vector2 position, uint colour, string text,
+        float wrap = 0) {
+        using var fallback = TextDrawing.PushFallback(text);
+        DrawBinding.PushFontTexture(list);
+        try {
+            list.AddText(ImGui.GetFont(), size, position, colour, text, wrap);
+        }
+        finally {
+            DrawBinding.PopTexture(list);
         }
     }
 }
