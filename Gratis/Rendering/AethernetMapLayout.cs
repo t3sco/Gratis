@@ -87,6 +87,21 @@ public static class AethernetMapLayout {
 
     public static float MarkerSize(bool main) => main ? MainSize : ShardSize;
 
+    internal readonly record struct MarkerScales(float Game, float Flat, float Player) {
+        public float ForStyle(bool flat) => flat ? Flat : Game;
+    }
+
+    internal static MarkerScales ScaleMarkers(MapDrawingConfig config, Vector2 paneSize, float uiScale) {
+        // Limit the largest crystal to a quarter of the short side and preserve the size ratios between pins.
+        var max = Math.Clamp(MathF.Min(paneSize.X, paneSize.Y) / (4 * MainSize * uiScale), 0, 2.5f);
+        var min = MathF.Min(.6f, max);
+        float PixelsPerUnit(float ratio) => Math.Clamp(float.IsNaN(ratio) ? 1 : ratio, min, max) * uiScale;
+
+        return new(PixelsPerUnit(config.IconScale / MapDrawingConfig.DefaultIconScale),
+            PixelsPerUnit(MarkerVisual.FlatBaseSize(config) / MapDrawingConfig.DefaultFlatMarkerSize),
+            PixelsPerUnit(config.PlayerIconScale / MapDrawingConfig.DefaultPlayerIconScale));
+    }
+
     public static int HitTest(ReadOnlySpan<Vector2> centres, ReadOnlySpan<float> sizes, Vector2 point, float scale) {
         var best = -1;
         var bestDistance = float.MaxValue;

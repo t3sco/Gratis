@@ -11,10 +11,13 @@ public static class MarkerVisual {
     public static bool UseFlatMarker(MarkerInfo marker) => !ZoneAreaStyle.IsZoneArea(marker)
         && (UseFlatIcons || MapDrawContext.Current.Config.IsGratis && PlayerDrawing.IsPlayerMarker(marker));
 
+    internal static float FlatBaseSize(MapDrawingConfig config) =>
+        config.FlatMarkerSize * (config.IconScale / MapDrawingConfig.DefaultIconScale);
+
     internal static (float Size, Vector2 Extent, Vector2 HitHalf) FlatGeometry(MarkerInfo marker) {
         var context = MapDrawContext.Current;
         var priority = MarkerVisibility.IsPriority(marker);
-        var size = context.Config.FlatMarkerSize * (context.Config.IconScale / .5f)
+        var size = FlatBaseSize(context.Config)
             * context.GlobalScale * Scale(marker) * (priority ? 1.18f : 1);
         var extent = size * .6f + 3 * context.GlobalScale;
         return (size, new Vector2(extent), new Vector2(MathF.Max(extent, (priority ? 12 : 8) * context.GlobalScale)));

@@ -70,14 +70,14 @@ public sealed partial class AethernetPanel {
     }
 
     private void DrawUsual(ImDrawListPtr list, MapDrawContext context, IAethernetMapSource map, uint shown, Vector4 crop,
-        Vector2 min, Vector2 size, float s, bool pointerOver, Vector2 pointer, bool aethernetHit) {
+        Vector2 min, Vector2 size, float s, AethernetMapLayout.MarkerScales scales, bool pointerOver, Vector2 pointer,
+        bool aethernetHit) {
         ClearUsual();
         usualCentres.Clear();
         usualSizes.Clear();
         usual.Clear();
         map.UsualMarkers(shown, usual);
         var max = min + size;
-        var pixels = UsualSize * s;
         var opacity = context.Config.IsGratis ? MarkerVisual.Opacity : 1;
         var areaScale = size.X / MathF.Max(1e-4f, crop.Z - crop.X);
         for (var i = 0; i < usual.Count; i++)
@@ -91,17 +91,19 @@ public sealed partial class AethernetPanel {
                 continue;
             if (marker.Kind == UsualKind.Quest && marker.Icon == AethernetQuestMarkers.AreaOnlyIcon)
                 continue;
-            if (marker.Kind == UsualKind.Player) {
+            var probe = marker.Kind == UsualKind.Player ? null : Probe(marker);
+            var flat = probe is not null && MarkerVisual.UseFlatMarker(probe);
+            var pixels = UsualSize * (probe is null ? scales.Player : scales.ForStyle(flat));
+            if (probe is null) {
                 if (!context.Config.ShowPlayerIcon)
                     continue;
                 DrawPlayerArrow(list, context, centre, marker.Heading, pixels, UsualAlpha * opacity);
             }
             else {
-                var probe = Probe(marker);
                 var alpha = MarkerVisual.Alpha(probe) * opacity * UsualAlpha;
                 if (alpha <= .01f)
                     continue;
-                if (MarkerVisual.UseFlatMarker(probe))
+                if (flat)
                     FlatMarkerDrawing.Symbol(list, centre, pixels / 2, probe, alpha);
                 else {
                     var icon = context.GetIcon(probe.IconId);

@@ -273,13 +273,15 @@ public sealed partial class AethernetPanel {
             && Lenses.Find(context.Config, context.Visibility.EffectiveLens).MapTint is { W: > 0 } tint)
             list.AddRectFilled(min, max, ImGui.GetColorU32(tint), rounding);
 
+        var scales = AethernetMapLayout.ScaleMarkers(context.Config, size, s);
+        var destinationScale = scales.ForStyle(MarkerVisual.UseFlatIcons);
         var kept = 0;
         for (var i = 0; i < mapMarkers.Count; i++) {
             var marker = mapMarkers[i];
             var centre = AethernetMapLayout.ToScreen(marker.Uv, crop, min, size);
-            var pixels = AethernetMapLayout.MarkerSize(marker.Main) * s;
-            if (centre.X + pixels / 2 < min.X || centre.X - pixels / 2 > max.X || centre.Y + pixels / 2 < min.Y
-                || centre.Y - pixels / 2 > max.Y)
+            var pixels = AethernetMapLayout.MarkerSize(marker.Main) * destinationScale;
+            var half = pixels / 2;
+            if (centre.X + half < min.X || centre.X - half > max.X || centre.Y + half < min.Y || centre.Y - half > max.Y)
                 continue;
             mapMarkers[kept++] = marker;
             markerCentres.Add(centre);
@@ -303,7 +305,8 @@ public sealed partial class AethernetPanel {
         }
         if ((hitRow is { Enabled: true } && !Busy) || overReset)
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        DrawUsual(list, context, map, shown, crop, min, size, s, pointerOver && !dragging && !overReset, pointer, hit >= 0);
+        DrawUsual(list, context, map, shown, crop, min, size, s, scales, pointerOver && !dragging && !overReset, pointer,
+            hit >= 0);
 
         var lit = (!GamepadSelection ? hitRow?.Entry.AetheryteId ?? listPointed?.AetheryteId : null)
             ?? (hasSelection && SelectedIndex is >= 0 and var selected ? view.Choosable[selected].Entry.AetheryteId : 0);
@@ -381,8 +384,6 @@ public sealed partial class AethernetPanel {
         var alpha = status is AethernetStatus.Available or AethernetStatus.Current ? 1f : .45f;
         if (Busy)
             alpha *= .55f;
-        if (lit)
-            size *= 1.2f;
         list.AddCircleFilled(centre, size * .62f, ImGui.GetColorU32(new Vector4(0, 0, 0, .5f * alpha)));
         var icon = context.GetIcon(marker.Main ? AetheryteIcon : ShardIcon);
         var half = new Vector2(size / 2);

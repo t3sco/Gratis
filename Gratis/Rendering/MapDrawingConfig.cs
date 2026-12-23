@@ -6,6 +6,10 @@ using Gratis.Compat.Configuration;
 namespace Gratis.Rendering;
 
 public partial class MapDrawingConfig : CharacterConfiguration {
+    internal const float DefaultFlatMarkerSize = 13;
+    internal const float DefaultIconScale = .5f;
+    internal const float DefaultPlayerIconScale = .82f;
+
     public bool ScaleWithFrame = true;
     public bool ClampToMap = true;
     public bool FitSmallRoomsToContent = true;
@@ -58,7 +62,7 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public int MarkerStyle = 1;
     public int HoverCardStyle = 0;
     public Vector4 AccentColor = new(.404209f, .738332f, .742616f, 1);
-    public float FlatMarkerSize = 13;
+    public float FlatMarkerSize = DefaultFlatMarkerSize;
     public bool HoverCardSwatch = true;
     public Vector4 PoiMarkerColor = GratisTheme.Poi;
     public Vector4 TransportMarkerColor = GratisTheme.Transport;
@@ -175,7 +179,7 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public Vector4 CoordinateTextColor = Vector4.One;
     public Vector4 MapLabelColor = Vector4.One;
 
-    public float IconScale = 0.50f;
+    public float IconScale = DefaultIconScale;
     public bool FollowPlayer = true;
     public bool FollowReturnToPlayer = true;
     public FollowReturnTrigger FollowReturnTrigger = FollowReturnTrigger.WhenPlayerMoves;
@@ -226,7 +230,7 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public Vector4 PlayerConeOutlineColor = ColorVector(KnownColor.CornflowerBlue) with { W = 1.0f };
     public float ToolbarFade = 0.19f;
     public bool ShowPlayerIcon = true;
-    public float PlayerIconScale = .82f;
+    public float PlayerIconScale = DefaultPlayerIconScale;
     public PlayerArrowSmoothing PlayerArrowSmoothing = global::Gratis.Rendering.PlayerArrowSmoothing.Low;
     public PlayerArrowDirection ArrowPoints = PlayerArrowDirection.Character;
     [JsonIgnore]
