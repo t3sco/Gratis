@@ -67,13 +67,23 @@ public static partial class DrawHelpers {
     private static string hoverTextTitle = "", hoverTextBody = "";
     private static double hoverTextAt;
 
-    private static unsafe void DrawTooltip(MarkerInfo marker) {
+    internal static void ProcessZoneAreaInteraction((ulong Key, long Session) view, bool blocked) {
+        var context = MapDrawContext.Current;
+        if (context.ZoneAreas.Update(view, blocked, out var open) is not { } marker)
+            return;
+        marker.IsHovered = true;
+        DrawTooltip(marker, regionHovered: true);
+        if (open)
+            marker.OnLeftClicked?.Invoke();
+    }
+
+    private static unsafe void DrawTooltip(MarkerInfo marker, bool regionHovered = false) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.MarkerTooltip);
         if (MapDrawContext.Current.ReportCapture)
             return;
         var isActivatedViaRadius = false;
 
-        if (marker is { Radius: { } sameRadius and > 1.0f }) {
+        if (!regionHovered && marker is { Radius: { } sameRadius and > 1.0f }) {
             var center = marker.Position + marker.Offset + ImGui.GetWindowPos();
             var radius = sameRadius * marker.Scale * MapDrawContext.Current.MapSizeFactor;
 
@@ -85,7 +95,9 @@ public static partial class DrawHelpers {
             }
         }
 
-        if (isActivatedViaRadius || ImGui.IsItemHovered()) {
+        if (regionHovered || isActivatedViaRadius || ImGui.IsItemHovered()) {
+            if (!regionHovered && !ZoneAreaStyle.IsZoneArea(marker))
+                MapDrawContext.Current.ZoneAreas.ForegroundHovered = true;
             using var textFont = MapDrawContext.Current.Config.IsGratis
                 ? MapDrawContext.Current.GetChromeFont(14 * MapDrawContext.Current.GlobalScale, ChromeFontRole.Body)?.Push()
                 : null;

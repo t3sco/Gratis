@@ -77,7 +77,10 @@ public static class ZoneAreaStyle {
                 list.AddImage(texture.Handle, center - half, center + half, Vector2.Zero, Vector2.One, tint);
             context.MarkerRendering.Record(MarkerDrawPath.GameIcon, marker);
             context.MarkerRendering.RecordArea(marker, texture.Size, size);
-            if (MapShape.Contains(center)) {
+            if (marker.IsRegionMapLink && (tint & 0xff000000u) != 0)
+                context.ZoneAreas.Observe(marker, center - half, size, list);
+            if ((!marker.IsRegionMapLink || context.Config.GratisContextMenu && ImGui.IsMouseClicked(ImGuiMouseButton.Right))
+                && MapShape.Contains(center)) {
                 var target = TargetHalf(context);
                 ImGui.SetCursorPos(marker.Position + marker.Offset - target);
                 ImGui.Dummy(target * 2);

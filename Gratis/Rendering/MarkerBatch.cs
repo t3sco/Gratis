@@ -223,6 +223,7 @@ public sealed class MarkerBatch {
             context.ZoomCluster(root.Center, root.Marker.Scale);
         if (!ImGui.IsItemHovered())
             return;
+        context.ZoneAreas.ForegroundHovered = true;
         memberText.Clear();
         var item = index;
         var listed = 0;

@@ -65,6 +65,7 @@ public abstract class MapDrawContext {
     public BlurDiagnostics Blur { get; } = new();
     public int HoverCardFrame { get; set; } = -1;
     public MarkerBatch Markers { get; } = new();
+    internal ZoneAreaInteraction ZoneAreas { get; } = new();
     public MarkerRendering MarkerRendering { get; } = new();
     public MarkerVisibility Visibility { get; } = new();
     public virtual bool LensInDuty => false;
@@ -95,6 +96,7 @@ public abstract class MapDrawContext {
     public abstract float MapSizeFactor { get; }
     public abstract DrawTexture GetIcon(uint id);
     internal virtual string? RegionIconPath(uint id) => null;
+    internal virtual RegionPixel GetRegionPixel(uint id, Vector2 uv) => RegionPixel.Unavailable;
     public virtual bool IconPlated(uint id) => false;
     public virtual DrawTexture GetExpansionCrest(uint id) => GetIcon(id);
     public abstract bool PrepareMarker(MarkerInfo marker);

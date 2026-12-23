@@ -26,6 +26,7 @@ public class MarkerInfo {
     public bool IsDynamicMarker { get; init; }
     public bool IsRelevant { get; set; } = true;
     public bool IsTarget { get; init; }
+    internal bool IsRegionMapLink { get; init; }
     public bool IsFlag { get; init; }
     public bool IsTracked { get; init; }
     public bool IsObjective { get; set; }
