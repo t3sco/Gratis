@@ -76,6 +76,7 @@ public sealed partial class MapWindowFrame {
         UiMotion.IncludeGhost(Ghost.AnimationActive, Ghost.AnimationKeys);
         ZoneBanner.Update(host.Config, host.SubZone, host.Now);
         MapDrawContext.Current.Measure.BeginFrame();
+        MapDrawContext.Current.ZoneAreas.BeginFrame();
         MapDrawContext.Current.ContextMenu.Measure ??= MapDrawContext.Current.Measure;
         MapDrawContext.Current.Assistance?.Prepare(host);
         host.Palette?.Prepare(host.Config, ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows));
@@ -202,6 +203,13 @@ public sealed partial class MapWindowFrame {
             MapDrawContext.Current.QuestLog.Draw(host);
             MapDrawContext.Current.Fates.Draw(host);
             MapDrawContext.Current.SharedFates.Draw(host);
+            if (host.Config.IsGratis)
+                DrawHelpers.ProcessZoneAreaInteraction(host.Renderer.ViewIdentity, measureGesture
+                    || MapDrawContext.Current.WindowMoveInputBlocked || MapDrawContext.Current.Measure.InputActive
+                    || MapDrawContext.Current.Assistance?.InputActive == true || MapDrawContext.Current.EdgePointers.InputActive
+                    || FilterBarDrawing.InputActive || LocationMenuDrawing.InputActive || CoordinateCopy.InputActive
+                    || (HoveredFlags & (HoverFlags.Toolbar | HoverFlags.CoordinateBar)) != 0
+                    || !host.Config.LockWindow && host.Config.EnableShiftDragMove && ImGui.GetIO().KeyShift);
             if (!MapDrawContext.Current.Measure.InputActive && !questInput)
                 MapDrawContext.Current.ContextMenu.Draw(host, MapDrawOffset);
             host.Palette?.Draw(host.Config);

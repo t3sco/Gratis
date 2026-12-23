@@ -83,7 +83,7 @@ public static class MapMarkerInfoExtensions {
         return Rendering.MapDrawContext.Current.Config.IsGratis && float.IsFinite(opacity) && opacity <= .01f;
     }
 
-    public static void Draw(this MapMarkerInfo marker, Vector2 offset, float scale) {
+    public static void Draw(this MapMarkerInfo marker, Vector2 offset, float scale, bool regionLinks = false) {
         var isText = marker.MapMarker.IconId is 0 && marker.MapMarker.Index is not 0;
         if (marker.MapMarker.IconId is 0 && !isText)
             return;
@@ -103,6 +103,8 @@ public static class MapMarkerInfoExtensions {
             RadiusColor = KnownColor.MediumPurple.Vector(),
             IconId = marker.MapMarker.IconId,
             DataId = marker.DataKey,
+            IsRegionMapLink = regionLinks && marker.DataType == 1 && marker.DataKey != 0
+                && DrawHelpers.IsRegionIcon(marker.MapMarker.IconId),
             IconFamily = marker.DataType switch {
                 1 => Rendering.MarkerIconFamily.Exit,
                 2 => Rendering.MarkerIconFamily.Duty,

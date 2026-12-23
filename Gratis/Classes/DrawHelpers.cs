@@ -52,7 +52,7 @@ public static partial class DrawHelpers {
 
         if (!context.Config.IsGratis && !context.PrepareMarker(marker))
             return;
-        if (context.Config.IsGratis) {
+        if (context.Config.IsGratis && !marker.IsRegionMapLink) {
             var center = marker.Position + marker.Offset + ImGui.GetWindowPos();
             var half = ZoneAreaStyle.IsZoneArea(marker) ? ZoneAreaStyle.TargetHalf(context) : MarkerVisual.HalfSize(marker);
             marker.IsHovered = !context.QuestLog.InputActive
@@ -84,10 +84,15 @@ public static partial class DrawHelpers {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.MarkerDraw);
         if (!PvpMapPolicy.Allows(MapDrawContext.Current.IsPvP, marker))
             return;
+        var context = MapDrawContext.Current;
         if (ZoneAreaStyle.TryDraw(marker, out var zoneDrawn)) {
-            if (zoneDrawn && !MapDrawContext.Current.WindowMoveInputBlocked) {
-                ProcessInteractions(marker, clickOnRelease: true);
-                DrawTooltip(marker);
+            if (zoneDrawn && !context.WindowMoveInputBlocked) {
+                if (marker.IsRegionMapLink)
+                    context.ContextMenu.Observe(marker);
+                else {
+                    ProcessInteractions(marker, clickOnRelease: true);
+                    DrawTooltip(marker);
+                }
             }
             return;
         }

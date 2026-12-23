@@ -145,6 +145,8 @@ internal sealed partial class DalamudMapDrawContext : MapDrawContext, IDisposabl
 
     public void Dispose() {
         CancelIconPlateReads();
+        regionMaskCancel.Cancel();
+        regionMaskCancel.Dispose();
         classicAxis?.Dispose();
         foreach (var font in titleFonts.Values)
             font.Dispose();

@@ -2,6 +2,7 @@
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using Dalamud.Utility;
 using Gratis.Extensions;
+using Lumina.Excel.Sheets;
 
 namespace Gratis.MapRenderer;
 
@@ -9,6 +10,8 @@ public partial class MapRenderer {
     private unsafe void DrawStaticMapMarkers() {
         DrawTripleTriadMarkers();
         var agent = AgentMap.Instance();
+        var regionLinks = Rendering.MapDrawContext.Current.Config.IsGratis
+            && Service.DataManager.GetExcelSheet<Map>().GetRowOrDefault(agent->SelectedMapId)?.MapType.RowId == 3;
         var count = agent->MapMarkerCount;
         for (var index = 0; index < count; index++) {
             ref var marker = ref agent->MapMarkers[index];
@@ -16,7 +19,7 @@ public partial class MapRenderer {
             if (marker.MapMarker.IconId is 0)
                 continue;
 
-            marker.Draw(DrawPosition, Scale);
+            marker.Draw(DrawPosition, Scale, regionLinks);
         }
     }
 
