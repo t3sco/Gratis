@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Threading.Tasks;
 using Gratis.Controllers;
 
 namespace Gratis.Rendering;
@@ -18,6 +19,7 @@ public sealed record QuestLogQuest(uint RowId, string Name, ushort Level, QuestB
     public bool ClientKnown { get; init; }
     public bool Repeatable { get; init; }
     public bool CanAbandon { get; init; }
+    public bool CanOpenInJournal { get; init; }
     public string ObjectiveProgress { get; init; } = "";
     public string DestinationNote { get; init; } = "";
     public PlaceEntry? EntryMarker { get; init; }
@@ -53,6 +55,7 @@ public interface IQuestLogSource {
     QuestLogSnapshot Snapshot { get; }
     IItemTooltipSource? Items => null;
     bool Show(QuestLogQuest quest);
+    Task<bool> OpenInJournal(QuestLogQuest quest, ulong character) => Task.FromResult(false);
     void RequestDetail(uint id) { }
     bool Abandon(QuestLogQuest quest) => false;
 }

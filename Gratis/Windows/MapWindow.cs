@@ -45,7 +45,13 @@ public partial class MapWindow : Window, Rendering.IMapWindowHost {
         Rendering.MapDrawContext.Current.QuickSetup.ShowMap = UnCollapseOrShow;
     }
 
-    public override bool DrawConditions() => IntegrationsController.ShouldShowMap();
+    // Keep the map open so it reappears when it no longer covers the game Journal.
+    public override bool DrawConditions() {
+        var journal = System.JournalController;
+        journal?.ReleaseInputForVisit();
+        return journal?.NativeQuestOverlapsMap(System.SystemConfig.WindowPosition, System.SystemConfig.WindowSize) != true
+            && IntegrationsController.ShouldShowMap();
+    }
 
     public override unsafe void PreOpenCheck() {
         if (System.MapWindow.IsOpen && AgentMap.Instance()->AddonId is 0) {

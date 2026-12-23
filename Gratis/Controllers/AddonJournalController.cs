@@ -1,12 +1,17 @@
 using System;
 using System.Collections.Generic;
 #if !GRATIS_PREVIEW
+using System.Numerics;
+using System.Threading.Tasks;
 using Dalamud.Bindings.ImGui;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
+using Dalamud.Game.ClientState.GamePad;
 using Dalamud.Plugin.Services;
+using FFXIVClientStructs.FFXIV.Client.Game;
 using FFXIVClientStructs.FFXIV.Client.UI.Agent;
 using FFXIVClientStructs.FFXIV.Component.GUI;
+using Gratis.Compat.Extensions;
 using Gratis.Rendering;
 using Gratis.Windows;
 using Gratis.Compat.CommandManager;
@@ -85,8 +90,26 @@ public sealed class JournalMirrorState {
 #if !GRATIS_PREVIEW
 public sealed unsafe class AddonJournalController : IDisposable {
     public const string AddonName = "Journal";
+    private const uint QuestSheetOffset = 65536, NormalQuestType = 1;
+    private const int QuestOpenTimeoutMs = 750;
     private readonly JournalMirrorState state = new();
     private nint shiftedAddon;
+    private sealed class QuestOpening(ushort id, ulong character) {
+        public ushort Id { get; } = id;
+        public ulong Character { get; } = character;
+        public long Deadline { get; } = Environment.TickCount64 + QuestOpenTimeoutMs;
+        public TaskCompletionSource<bool> Result { get; } = new(TaskCreationOptions.RunContinuationsAsynchronously);
+        public uint AddonId { get; set; }
+        public nint DeferredShow { get; set; }
+        public bool PanelClosed { get; set; }
+
+        public bool Matches(AtkUnitBase* addon) => addon != null
+            && (DeferredShow != 0 ? DeferredShow == (nint)addon : AddonId != 0 && AddonId == addon->Id);
+    }
+    private QuestOpening? questOpening;
+    private nint nativeQuestVisit;
+    private ulong visitingCharacter;
+    private bool callingOpenForQuest, releaseMapFocusForVisit, releaseGamepadForVisit;
     private bool disposed, wasEligible, debug;
     private int mapMissing, updateFrame, missingFrame = -1;
     private readonly Queue<string> journalLog = new();
@@ -101,10 +124,12 @@ public sealed unsafe class AddonJournalController : IDisposable {
         Service.PluginInterface.Inject(this);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreShow, AddonName, OnShow);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreHide, AddonName, OnHide);
+        Service.AddonLifecycle.RegisterListener(AddonEvent.PreFinalize, AddonName, OnFinalize);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreDraw, AddonName, OnDraw);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreShow, "AreaMap", OnMapLifecycle);
         Service.AddonLifecycle.RegisterListener(AddonEvent.PreHide, "AreaMap", OnMapLifecycle);
         Service.Framework.Update += Update;
+        Service.PluginInterface.UiBuilder.Draw += ReleaseInputForVisit;
         Panel.Closed += CloseNative;
         debugCommand = new CommandHandler {
             ActivationPath = "/journal/debug",
@@ -157,6 +182,19 @@ public sealed unsafe class AddonJournalController : IDisposable {
         var addon = (AtkUnitBase*)args.Addon.Address;
         Trace("PreShow", addon);
         if (!IsMain(addon) || state.ClosingNative) return;
+        if (questOpening is { } opening) {
+            if (callingOpenForQuest || opening.Matches(addon)) {
+                opening.DeferredShow = (nint)addon;
+                return;
+            }
+            FailQuestOpening(opening, addon);
+        }
+        if (nativeQuestVisit == (nint)addon && IsCurrentCharacter(visitingCharacter)) return;
+        nativeQuestVisit = 0;
+        MirrorShow(addon);
+    }
+
+    private void MirrorShow(AtkUnitBase* addon) {
         var eligible = Eligible;
         var opened = false;
         var canShow = eligible && (state.Mirroring || OpenLog(out opened));
@@ -166,8 +204,17 @@ public sealed unsafe class AddonJournalController : IDisposable {
     private void OnHide(AddonEvent type, AddonArgs args) {
         var addon = (AtkUnitBase*)args.Addon.Address;
         Trace("PreHide", addon);
-        if (!IsMain(addon)) return;
+        if (nativeQuestVisit == (nint)addon) nativeQuestVisit = 0;
+        if (callingOpenForQuest || !IsMain(addon)) return;
+        if (questOpening is { } opening && opening.Matches(addon))
+            FailQuestOpening(opening, null);
         Apply(state.Hide(System.SystemConfig.QuestLogPinned), addon);
+    }
+
+    private void OnFinalize(AddonEvent type, AddonArgs args) {
+        if (nativeQuestVisit == args.Addon.Address) nativeQuestVisit = 0;
+        if (questOpening is { } opening && opening.Matches((AtkUnitBase*)args.Addon.Address))
+            FailQuestOpening(opening, null);
     }
 
     private void OnDraw(AddonEvent type, AddonArgs args) {
@@ -180,6 +227,8 @@ public sealed unsafe class AddonJournalController : IDisposable {
     private void OnMapLifecycle(AddonEvent type, AddonArgs args) => Trace("AreaMap." + type, (AtkUnitBase*)args.Addon.Address);
 
     private void Reconcile(AtkUnitBase* addon) {
+        if (nativeQuestVisit != 0 && nativeQuestVisit == (nint)addon || questOpening?.Matches(addon) == true)
+            return;
         var visible = addon != null && (addon->IsVisible || addon->RootNode != null && addon->RootNode->Color.A != 0);
         var canPresent = CanPresent();
         if (!state.Mirroring || canPresent) mapMissing = 0;
@@ -196,14 +245,31 @@ public sealed unsafe class AddonJournalController : IDisposable {
     }
 
     public void Refresh() {
+        if (callingOpenForQuest) return;
         var eligible = Eligible;
-        if (!eligible && !wasEligible && !debug && shiftedAddon == 0 && !state.Mirroring && !state.Fading
+        if (questOpening == null && nativeQuestVisit == 0 && !eligible && !wasEligible && !debug
+            && shiftedAddon == 0 && !state.Mirroring && !state.Fading
             && !state.ClosingNative && !state.OpenedMap) {
             mapMissing = 0;
             return;
         }
         var addon = Native();
         Trace("Update", addon);
+        if (questOpening is { } opening) {
+            var agent = AgentQuestJournal.Instance();
+            if (Environment.TickCount64 >= opening.Deadline || !CanOpenQuest(opening.Id, opening.Character)
+                || agent == null || agent->AddonId != 0 && agent->AddonId != opening.AddonId
+                || IsMain(addon) && addon->Id == opening.AddonId && !opening.Matches(addon))
+                FailQuestOpening(opening, addon);
+            else if (TryCompleteQuestOpening(opening, agent, addon) || !IsMain(addon) || opening.Matches(addon))
+                return;
+        }
+        if (nativeQuestVisit != 0) {
+            wasEligible = eligible;
+            if ((nint)addon == nativeQuestVisit && addon->IsVisible && IsCurrentCharacter(visitingCharacter))
+                return;
+            nativeQuestVisit = 0;
+        }
         if (!IsMain(addon)) {
             wasEligible = eligible;
             Apply(state.Disable(), addon);
@@ -241,12 +307,26 @@ public sealed unsafe class AddonJournalController : IDisposable {
     }
 
     private void CloseNative() {
-        Trace("PanelClosed", Native());
+        var addon = Native();
+        Trace("PanelClosed", addon);
+        if (nativeQuestVisit != 0) return;
+        var deferredShow = false;
+        if (questOpening is { } opening) {
+            if (callingOpenForQuest) {
+                opening.PanelClosed = true;
+                return;
+            }
+            deferredShow = addon != null && addon->IsVisible && opening.DeferredShow == (nint)addon;
+            FailQuestOpening(opening, null);
+        }
         if (!Eligible) {
-            Apply(state.Disable(), Native());
+            Apply(state.Disable(), addon);
             return;
         }
-        Apply(state.LocalClose(Panel.KeepMapOnClose), Native());
+        // A deferred show never entered the mirror. Close that addon without reopening the panel.
+        if (deferredShow && !state.Mirroring)
+            Apply(state.Show(true, true), addon);
+        Apply(state.LocalClose(Panel.KeepMapOnClose), addon);
     }
 
     private void FinishNativeClose(AtkUnitBase* addon) {
@@ -260,6 +340,127 @@ public sealed unsafe class AddonJournalController : IDisposable {
         }
     }
 
+    private static bool IsCurrentCharacter(ulong character) => Service.ClientState.IsLoggedIn
+        && character != 0 && Service.ObjectTable.LocalPlayer?.GameObjectId == character;
+
+    private bool CanOpenQuest(ushort questId, ulong character) {
+        if (disposed || state.ClosingNative || !IsCurrentCharacter(character) || !System.SystemConfig.IsGratis
+            || Service.ClientState.IsPvP || Service.Condition.IsBetweenAreas() || Service.GameGui.GameUiHidden)
+            return false;
+        var manager = QuestManager.Instance();
+        return manager != null && manager->IsQuestAccepted(questId);
+    }
+
+    internal Task<bool> OpenForQuest(uint rowId, ulong character) {
+        if (rowId <= QuestSheetOffset || rowId > QuestSheetOffset + ushort.MaxValue)
+            return Task.FromResult(false);
+        var id = (ushort)(rowId - QuestSheetOffset);
+        return Service.Framework.IsInFrameworkUpdateThread
+            ? BeginQuestOpening(id, character)
+            : Service.Framework.Run(() => BeginQuestOpening(id, character));
+    }
+
+    private Task<bool> BeginQuestOpening(ushort id, ulong character) {
+        if (questOpening != null || nativeQuestVisit != 0 || !CanOpenQuest(id, character))
+            return Task.FromResult(false);
+        var agent = AgentQuestJournal.Instance();
+        if (agent == null || !agent->IsActivatable())
+            return Task.FromResult(false);
+
+        var opening = new QuestOpening(id, character);
+        var previousAddon = agent->AddonId;
+        var alreadySelected = MatchesQuest(agent, id);
+        // The agent can show the addon from inside OpenForQuest before it returns.
+        questOpening = opening;
+        callingOpenForQuest = true;
+        try {
+            agent->OpenForQuest(id, NormalQuestType);
+            var addon = Native();
+            opening.AddonId = addon != null && opening.DeferredShow == (nint)addon ? addon->Id : agent->AddonId;
+            if (questOpening == opening && !opening.PanelClosed && !TryCompleteQuestOpening(opening, agent, addon)
+                && (opening.AddonId == 0 || opening.DeferredShow == 0 && opening.AddonId == previousAddon
+                    && (alreadySelected || !MatchesQuest(agent, id))))
+                FailQuestOpening(opening, addon);
+        }
+        catch (Exception error) {
+            Service.Log.Warning(error, "[QuestLog] Could not open the game Journal");
+            FailQuestOpening(opening, opening.PanelClosed ? null : Native());
+        }
+        finally {
+            callingOpenForQuest = false;
+            if (opening.PanelClosed) CloseNative();
+        }
+        return opening.Result.Task;
+    }
+
+    private static bool MatchesQuest(AgentQuestJournal* agent, ushort id) => agent->SelectedQuestType == NormalQuestType
+        && (agent->SelectedQuestId == id || agent->SelectedQuestId == QuestSheetOffset + id);
+
+    private bool TryCompleteQuestOpening(QuestOpening opening, AgentQuestJournal* agent, AtkUnitBase* addon) {
+        if (!IsMain(addon) || agent->AddonId != addon->Id || !opening.Matches(addon)
+            || !addon->IsVisible || !addon->IsReady || addon->RootNode == null || !MatchesQuest(agent, opening.Id))
+            return false;
+        try {
+            agent->FocusAddon();
+        }
+        catch (Exception error) {
+            Service.Log.Warning(error, "[QuestLog] Could not focus the game Journal");
+            FailQuestOpening(opening, addon);
+            return false;
+        }
+        Apply(state.Disable(), addon);
+        visitingCharacter = opening.Character;
+        nativeQuestVisit = (nint)addon;
+        releaseMapFocusForVisit = true;
+        releaseGamepadForVisit = true;
+        questOpening = null;
+        opening.Result.TrySetResult(true);
+        return true;
+    }
+
+    private void FailQuestOpening(QuestOpening opening, AtkUnitBase* addon) {
+        if (questOpening != opening) return;
+        questOpening = null;
+        opening.Result.TrySetResult(false);
+        if (addon != null && opening.DeferredShow == (nint)addon && addon->IsVisible)
+            MirrorShow(addon);
+    }
+
+    internal bool NativeQuestOverlapsMap(Vector2 mapPosition, Vector2 mapSize) {
+        if (nativeQuestVisit == 0) return false;
+        var addon = Native();
+        if ((nint)addon != nativeQuestVisit || !addon->IsVisible) return false;
+        ushort width, height;
+        addon->GetSize(&width, &height, true);
+        var position = ImGui.GetMainViewport().Pos + new Vector2(addon->X, addon->Y);
+        return width == 0 || height == 0 || position.X < mapPosition.X + mapSize.X
+            && position.Y < mapPosition.Y + mapSize.Y && position.X + width > mapPosition.X
+            && position.Y + height > mapPosition.Y;
+    }
+
+    internal void ReleaseInputForVisit() {
+        if (releaseMapFocusForVisit) {
+            releaseMapFocusForVisit = false;
+            var focused = ImGui.GetCurrentContext().NavWindow;
+            var map = ImGuiP.FindWindowByName(System.MapWindow.WindowName);
+            if (nativeQuestVisit != 0 && !map.IsNull && !focused.IsNull && focused.RootWindow.Handle == map.Handle) {
+                ImGui.SetWindowFocus((byte*)null);
+                ImGui.SetNextFrameWantCaptureKeyboard(false);
+                System.MapWindow.IsFocused = false;
+            }
+        }
+        if (!releaseGamepadForVisit) return;
+        // Dalamud gamepad navigation consumes native pad input even without a drawn window.
+        if (nativeQuestVisit == 0 || !Gamepad.EnableGamepadNav) {
+            releaseGamepadForVisit = false;
+            return;
+        }
+        // Let a held ImGui confirm finish before returning controller input to the game.
+        if (Gamepad.Raw(GamepadButtons.South) != 0) return;
+        Gamepad.EnableGamepadNav = false;
+        releaseGamepadForVisit = false;
+    }
+
     public void Toggle() {
         if (disposed || !System.SystemConfig.IsGratis || !Service.ClientState.IsLoggedIn || Service.ClientState.IsPvP) return;
         if (System.MapWindow.IsOpen && Panel.IsOpen) Panel.Toggle();
@@ -268,12 +469,16 @@ public sealed unsafe class AddonJournalController : IDisposable {
 
     public void Dispose() {
         disposed = true;
+        nativeQuestVisit = 0;
+        if (questOpening is { } opening) FailQuestOpening(opening, null);
         Panel.Closed -= CloseNative;
+        Service.PluginInterface.UiBuilder.Draw -= ReleaseInputForVisit;
         Service.Framework.Update -= Update;
         System.CommandManager.RemoveCommand(debugCommand);
         System.CommandManager.RemoveCommand(logCommand);
         Service.AddonLifecycle.UnregisterListener(OnShow);
         Service.AddonLifecycle.UnregisterListener(OnHide);
+        Service.AddonLifecycle.UnregisterListener(OnFinalize);
         Service.AddonLifecycle.UnregisterListener(OnDraw);
         Service.AddonLifecycle.UnregisterListener(OnMapLifecycle);
         Apply(state.Disable(), Native());
@@ -285,6 +490,7 @@ public sealed unsafe class AddonJournalController : IDisposable {
     }
 
     [Dalamud.IoC.PluginService] private IChatGui journalChat { get; set; } = null!;
+    [Dalamud.IoC.PluginService] private IGamepadState Gamepad { get; set; } = null!;
 
     private void Trace(string transition, AtkUnitBase* addon, bool deduplicate = false) {
         if (!debug) return;
