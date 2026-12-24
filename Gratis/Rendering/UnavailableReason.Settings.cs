@@ -62,6 +62,7 @@ public static partial class UnavailableReason {
         or "SmallAreaTextOpacity"
         or "MapLabelColor"
         or "HideOverlappingLabels" => "Enable text labels in the Gratis style.",
+        "PartyMemberMarkerColor" => "Enable Use a custom party member colour first.",
         "PlayerIconScale" => "Enable the player icon first.",
         "PlayerInnerHighlight" => "Enable the player icon and flat player arrow first.",
         "SoftConeLength"

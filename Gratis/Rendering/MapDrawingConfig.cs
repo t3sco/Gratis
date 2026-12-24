@@ -71,6 +71,8 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public Vector4 ServiceMarkerColor = GratisTheme.Service;
     public Vector4 PartyMarkerColor = GratisTheme.Party;
     public Vector4 OtherPlayerMarkerColor = Vector4.One;
+    public bool UsePartyMemberMarkerColor = false;
+    public Vector4 PartyMemberMarkerColor = Vector4.One;
     public Vector4 EnemyEngagedMarkerColor = new(1f, .38f, .32f, .9f);
     public Vector4 EnemyIdleMarkerColor = new(1, 1, 1, .4f);
     public bool FlatPlayer = true;
