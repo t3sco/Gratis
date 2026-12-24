@@ -18,15 +18,28 @@ public sealed partial class AethernetPanel {
     public const string ResetViewText = "Reset view";
     public const uint AetheryteIcon = 60453, ShardIcon = 60430;
     public const float MapGap = AethernetMapLayout.Gap, MapWidth = AethernetMapLayout.PreferredWidth;
+    private const float DestinationPlateRadius = .62f, DestinationOutlineRadius = .7f;
 
     public readonly record struct PaneMarker(AethernetRow Row, Vector2 Uv, bool Main);
     public readonly record struct MapMarkerBounds(AethernetRow Row, Vector2 Centre, float Size);
+
+    private readonly record struct DestinationSymbol(DrawTexture Texture, Vector2 Size, float Footprint,
+        MarkerInfo? FlatMarker) {
+        internal float HitDiameter => FlatMarker is null ? 2 * DestinationPlateRadius * Footprint : Footprint;
+    }
+
+    private static readonly MarkerInfo mainDestinationMarker = new() {
+        IconId = AetheryteIcon, Position = default, Offset = default, Scale = 1,
+    };
+    private static readonly MarkerInfo shardDestinationMarker = new() {
+        IconId = ShardIcon, Position = default, Offset = default, Scale = 1,
+    };
 
     private readonly AethernetMapFocus mapFocus = new();
     private readonly List<Vector2> mapPoints = [];
     private readonly List<PaneMarker> mapMarkers = [];
     private readonly List<Vector2> markerCentres = [];
-    private readonly List<float> markerSizes = [];
+    private readonly List<float> markerHitDiameters = [];
     private readonly List<MapMarkerBounds> drawnMarkers = [];
     private AethernetEntry? listPointed, paneChoosable;
     private uint paneHoverId, panePressedId, rowPressedId, currentMap;
@@ -169,7 +182,7 @@ public sealed partial class AethernetPanel {
         mapPoints.Clear();
         drawnMarkers.Clear();
         markerCentres.Clear();
-        markerSizes.Clear();
+        markerHitDiameters.Clear();
         if (info is { } sheet && shown != 0) {
             var entries = source.Snapshot?.Entries ?? Array.Empty<AethernetEntry>();
             for (var i = 0; i < entries.Count; i++)
@@ -276,27 +289,31 @@ public sealed partial class AethernetPanel {
             list.AddRectFilled(min, max, ImGui.GetColorU32(tint), rounding);
 
         var scales = AethernetMapLayout.ScaleMarkers(context.Config, size, s);
-        var destinationScale = scales.ForStyle(MarkerVisual.UseFlatIcons);
-        if (context.Config.Markers.ScaleWithZoom)
-            destinationScale = AethernetMapLayout.ScaleDestinationMarkers(destinationScale, size, s,
-                (defaultCrop.Z - defaultCrop.X) / (crop.Z - crop.X));
+        var flatDestinations = MarkerVisual.UseFlatIcons;
+        var destinationZoom = AethernetMapLayout.DestinationZoom(context.Config.Markers,
+            defaultCrop.Z - defaultCrop.X, crop.Z - crop.X);
+        DestinationSymbol? mainSymbol = null, shardSymbol = null;
+        DestinationSymbol Symbol(bool main) => main
+            ? mainSymbol ??= DestinationIcon(context, size, s, destinationZoom, flatDestinations, true)
+            : shardSymbol ??= DestinationIcon(context, size, s, destinationZoom, flatDestinations, false);
         var kept = 0;
         for (var i = 0; i < mapMarkers.Count; i++) {
             var marker = mapMarkers[i];
             var centre = AethernetMapLayout.ToScreen(marker.Uv, crop, min, size);
-            var pixels = AethernetMapLayout.MarkerSize(marker.Main) * destinationScale;
-            var half = pixels / 2;
-            if (centre.X + half < min.X || centre.X - half > max.X || centre.Y + half < min.Y || centre.Y - half > max.Y)
+            var symbol = Symbol(marker.Main);
+            var half = symbol.HitDiameter / 2;
+            if (half <= 0 || centre.X + half < min.X || centre.X - half > max.X
+                || centre.Y + half < min.Y || centre.Y - half > max.Y)
                 continue;
             mapMarkers[kept++] = marker;
             markerCentres.Add(centre);
-            markerSizes.Add(pixels);
-            drawnMarkers.Add(new(marker.Row, centre, pixels));
+            markerHitDiameters.Add(symbol.HitDiameter);
+            drawnMarkers.Add(new(marker.Row, centre, symbol.Footprint));
         }
         mapMarkers.RemoveRange(kept, mapMarkers.Count - kept);
         mapMarkersFrame = ImGui.GetFrameCount();
         var hit = pointerOver && !dragging && !overReset ? AethernetMapLayout.HitTest(CollectionsMarshal.AsSpan(markerCentres),
-            CollectionsMarshal.AsSpan(markerSizes), pointer, s) : -1;
+            CollectionsMarshal.AsSpan(markerHitDiameters), pointer, s) : -1;
         var hitRow = hit >= 0 ? mapMarkers[hit].Row : null;
         paneHoverId = hitRow?.Entry.DestinationId ?? 0;
         paneChoosable = hitRow is { Enabled: true } ? hitRow.Entry : null;
@@ -326,19 +343,19 @@ public sealed partial class AethernetPanel {
                 litIndex = i;
                 continue;
             }
-            DrawMarker(list, context, mapMarkers[i], markerCentres[i], markerSizes[i], false, guided, s, now);
+            DrawMarker(list, mapMarkers[i], markerCentres[i], Symbol(mapMarkers[i].Main), false, guided, s, now);
         }
         if (litIndex >= 0)
-            DrawMarker(list, context, mapMarkers[litIndex], markerCentres[litIndex], markerSizes[litIndex], true,
+            DrawMarker(list, mapMarkers[litIndex], markerCentres[litIndex], Symbol(mapMarkers[litIndex].Main), true,
                 litIndex == guideIndex, s, now);
         if (guideIndex >= 0) {
             MapGuideDrawn = GuideId;
             DrawMarkerLabel(list, context, guideLabel, mapMarkers[guideIndex].Row, markerCentres[guideIndex],
-                markerSizes[guideIndex], MapBounds, true, s);
+                Symbol(mapMarkers[guideIndex].Main).Footprint, MapBounds, true, s);
         }
         if (litIndex >= 0)
             DrawMarkerLabel(list, context, litLabel, mapMarkers[litIndex].Row, markerCentres[litIndex],
-                markerSizes[litIndex], MapBounds, litIndex == guideIndex, s);
+                Symbol(mapMarkers[litIndex].Main).Footprint, MapBounds, litIndex == guideIndex, s);
         if (litIndex >= 0 && submitMapSelection == lit && mapMarkers[litIndex].Row is { Enabled: true } selection)
             Choose(selection, now);
         DrawUsualLabel(list, context, MapBounds, s);
@@ -384,23 +401,43 @@ public sealed partial class AethernetPanel {
         TextDrawing.Draw(list, min + (size - measured) / 2, ImGui.GetColorU32(GratisTheme.Secondary), text, wrap);
     }
 
-    private void DrawMarker(ImDrawListPtr list, MapDrawContext context, PaneMarker marker, Vector2 centre, float size,
+    private static DestinationSymbol DestinationIcon(MapDrawContext context, Vector2 paneSize, float s, float zoom,
+        bool flat, bool main) {
+        var marker = main ? mainDestinationMarker : shardDestinationMarker;
+        if (!flat) {
+            var texture = context.GetIcon(marker.IconId);
+            // Dalamud returns a transparent 4×4 texture while the shared icon loads.
+            if (texture.Handle != default && texture.Size.X > 1 && texture.Size.Y > 1 && texture.Size != new Vector2(4)) {
+                var size = AethernetMapLayout.LimitDestinationSize(texture.Size * (context.Config.IconScale * zoom), paneSize, s);
+                return new(texture, size, MathF.Max(size.X, size.Y), null);
+            }
+        }
+        var diameter = MarkerVisual.FlatSymbolSize(context.Config, context.GlobalScale, zoom, priority: true);
+        // The contextual hub's outer ring extends beyond the nominal flat symbol diameter.
+        var footprintRatio = main && context.Config.Markers.IconStyle != MarkerIconStyle.Shapes ? 1.56f : 1;
+        var flatSize = AethernetMapLayout.LimitDestinationSize(new(diameter), paneSize, s, footprintRatio);
+        return new(default, flatSize, flatSize.X * footprintRatio, marker);
+    }
+
+    private void DrawMarker(ImDrawListPtr list, PaneMarker marker, Vector2 centre, DestinationSymbol symbol,
         bool lit, bool guided, float s, double now) {
         var status = marker.Row.Status;
         var alpha = status is AethernetStatus.Available or AethernetStatus.Current ? 1f : .45f;
         if (Busy)
             alpha *= .55f;
-        list.AddCircleFilled(centre, size * .62f, ImGui.GetColorU32(new Vector4(0, 0, 0, .5f * alpha)));
-        var icon = context.GetIcon(marker.Main ? AetheryteIcon : ShardIcon);
-        var half = new Vector2(size / 2);
-        if (icon.Handle != default)
-            list.AddImage(icon.Handle, centre - half, centre + half, Vector2.Zero, Vector2.One,
+        var size = symbol.Footprint;
+        if (symbol.FlatMarker is { } flat)
+            FlatMarkerDrawing.Symbol(list, centre, symbol.Size.X / 2, flat, alpha);
+        else {
+            list.AddCircleFilled(centre, symbol.HitDiameter / 2, ImGui.GetColorU32(new Vector4(0, 0, 0, .5f * alpha)));
+            var half = symbol.Size / 2;
+            list.AddImage(symbol.Texture.Handle, centre - half, centre + half, Vector2.Zero, Vector2.One,
                 ImGui.GetColorU32(Vector4.One with { W = alpha }));
-        else
-            Crystal(list, centre, size * .28f, GratisTheme.Crystal with { W = alpha }, status != AethernetStatus.Unattuned);
+        }
         if (guided) {
             var pulse = GuidePulse(now);
-            list.AddCircle(centre, size * .62f + 5 * pulse * s, ImGui.GetColorU32(GratisTheme.Crystal with { W = .95f }), 0,
+            list.AddCircle(centre, size * DestinationPlateRadius + 5 * pulse * s,
+                ImGui.GetColorU32(GratisTheme.Crystal with { W = .95f }), 0,
                 2.5f * s);
         }
         if (status == AethernetStatus.Current) {
@@ -408,7 +445,7 @@ public sealed partial class AethernetPanel {
             Star(list, centre + new Vector2(size * .46f, -size * .46f), 6 * s, GratisTheme.WarmAccent);
         }
         if (lit)
-            list.AddCircle(centre, size * .7f, ImGui.GetColorU32(GratisTheme.Crystal), 0, 2 * s);
+            list.AddCircle(centre, size * DestinationOutlineRadius, ImGui.GetColorU32(GratisTheme.Crystal), 0, 2 * s);
     }
 
     private void DrawMarkerLabel(ImDrawListPtr list, MapDrawContext context, LabelCache cache, AethernetRow row,
@@ -418,7 +455,12 @@ public sealed partial class AethernetPanel {
             cache.Guided = guided;
             cache.Text = Label(row, guided);
         }
-        cache.Bounds = DrawLabelPill(list, context, cache.Text, centre, size, bounds, s, out var drawn);
+        var clearance = size * DestinationOutlineRadius + s;
+        if (guided)
+            clearance = MathF.Max(clearance, size * DestinationPlateRadius + 6.25f * s);
+        if (row.Status == AethernetStatus.Current)
+            clearance = MathF.Max(clearance, size * .46f + 6 * s);
+        cache.Bounds = DrawLabelPill(list, context, cache.Text, centre, 2 * clearance, bounds, s, out var drawn);
         cache.Drawn = drawn;
     }
 
