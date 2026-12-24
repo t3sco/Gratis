@@ -369,22 +369,17 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         current = -1;
         why = "";
         if (!Service.Framework.IsInFrameworkUpdateThread) { why = "not ready"; return false; }
-        if (Service.ClientState.TerritoryType == HousingAethernetList.LavenderBeds) {
+        if (HousingAethernetList.IsKnownDistrict(Service.ClientState.TerritoryType)) {
             if (!housing.TryRead(addon, NativeData(addon), opening, out entries, out var origin, out why)) return false;
-            if (origin.Layout is not { DestinationCount: 16, MainStops: 8 }
-                || entries[0].MapId != 82 || entries[origin.Layout.MainStops].MapId != 193) {
-                why = "unverified Lavender Beds destination profile";
-                return false;
-            }
             if (housingOrigin != default && housingOrigin != origin) {
-                why = "Lavender Beds ward or destination list changed";
+                why = "housing ward or destination list changed";
                 return false;
             }
             housingOrigin = origin;
             current = origin.Current;
             return true;
         }
-        if (housingOrigin != default) { why = "Lavender Beds ward changed"; return false; }
+        if (housingOrigin != default) { why = "housing ward changed"; return false; }
         if (!StandardTerritory()) { why = $"territory {Service.ClientState.TerritoryType} is not town/overworld"; return false; }
         var data = NativeData(addon);
         if (data == null) { why = $"no agent data for addon {addon->Id} (owner {NativeOwnerId()})"; return false; }
@@ -496,55 +491,75 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         var generation = opening;
         var pad = GamepadMode;
         var now = Now;
-        var confirmed = housingSelection is { } armed && armed.Matches(snapshot, entry, pad, now);
+        var confirmation = housingSelection is { } armed && armed.Matches(snapshot, entry, pad, now)
+            ? armed : (HousingAethernetSelection?)null;
         housingSelection = null;
         var allowScroll = housingScrolled != entry;
         housingScrolled = null;
         if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out var selected))
-            return RestoreHousing(addon, "Lavender Beds destinations changed");
+            return RestoreHousing(addon, "Housing Aethernet destinations changed");
 
-        if (confirmed) {
-            if (selected != entry.Index)
-                return RestoreHousing(addon, "Lavender Beds selection changed");
+        if (confirmation is { } intent && selected != intent.NativeSelected)
+            return RestoreHousing(addon, "Housing Aethernet selection changed");
+
+        // Only the observed Lavender Beds layout has verified selection before a travel confirmation.
+        var canSelectBeforeConfirmation = origin.Territory == HousingAethernetList.LavenderBeds
+            && origin.Layout is { DestinationCount: 16, MainStops: 8 }
+            && snapshot.Entries[0].MapId == 82 && snapshot.Entries[origin.Layout.MainStops].MapId == 193;
+        if (confirmation == null && !canSelectBeforeConfirmation)
+            return ArmHousing(snapshot, entry, pad, selected);
+
+        var readiness = HousingAethernetList.PrepareClick(addon, origin, entry.Index, allowScroll);
+        if (opening != generation || addon != Live()) return "Housing Aethernet destinations changed";
+        if (readiness == HousingAethernetList.ClickReadiness.Scrolled) {
+            housingScrolled = entry;
+            return confirmation == null ? $"Choose {entry.Name} again to select it"
+                : ArmHousing(snapshot, entry, pad, selected);
+        }
+        if (readiness != HousingAethernetList.ClickReadiness.Ready)
+            return RestoreHousing(addon, "Could not select the housing destination");
+
+        if (confirmation != null && selected == entry.Index) {
             return state.Choose(entry, context, now, index => {
                 if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out var freshSelected)
                     || freshSelected != index
                     || HousingAethernetList.PrepareClick(addon, origin, index) != HousingAethernetList.ClickReadiness.Ready)
-                    throw new InvalidOperationException("Could not confirm the selected Lavender Beds destination");
+                    throw new InvalidOperationException("Could not confirm the selected housing destination");
                 HousingAethernetList.DispatchClick(addon, origin, index);
             });
         }
-
-        var readiness = HousingAethernetList.PrepareClick(addon, origin, entry.Index, allowScroll);
-        if (opening != generation || addon != Live()) return "Lavender Beds destinations changed";
-        if (readiness == HousingAethernetList.ClickReadiness.Scrolled) {
-            housingScrolled = entry;
-            return $"Choose {entry.Name} again to select it";
-        }
-        if (readiness != HousingAethernetList.ClickReadiness.Ready)
-            return RestoreHousing(addon, "Could not select the Lavender Beds destination");
-
-        // Let the native menu select a different row. A row already selected could travel on a click.
         if (selected != entry.Index) {
             HousingAethernetList.DispatchClick(addon, origin, entry.Index);
-            if (opening != generation || addon != Live()) return "Lavender Beds destinations changed";
-            if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out var selectedAfterClick)
-                || selectedAfterClick != entry.Index)
-                return RestoreHousing(addon, "Could not select the Lavender Beds destination");
+            if (opening != generation || addon != Live() || !state.NativeOpen)
+                return confirmation == null ? "Housing Aethernet destinations changed" : "";
+            if (!addon->IsVisible || BetweenAreas) {
+                var reason = RestoreHousing(addon, "Housing Aethernet list closed or travel started");
+                return confirmation == null ? reason : "";
+            }
+            if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out selected) || selected != entry.Index
+                || confirmation != null
+                    && HousingAethernetList.PrepareClick(addon, origin, entry.Index) != HousingAethernetList.ClickReadiness.Ready)
+                return RestoreHousing(addon, "Could not verify the housing destination selection");
         }
-        housingSelection = new(snapshot, entry, pad, Now + AethernetPanel.MessageSeconds);
-        return $"Choose {entry.Name} again to travel";
+        return ArmHousing(snapshot, entry, pad, selected, afterSelection: confirmation != null);
+    }
+
+    private string ArmHousing(AethernetSnapshot snapshot, AethernetEntry entry, bool pad, int selected,
+        bool afterSelection = false) {
+        housingSelection = new(snapshot, entry, pad, selected, Now + AethernetPanel.MessageSeconds);
+        return afterSelection ? $"Confirm travel to {entry.Name}" : $"Choose {entry.Name} again to travel";
     }
 
     private bool TryGetHousingChoice(AddonTeleportTown* addon, long generation, bool pad, AethernetSnapshot snapshot,
         AethernetEntry entry, out int selected) {
         selected = -1;
-        if (Service.ClientState.TerritoryType != HousingAethernetList.LavenderBeds
-            || addon == null || addon != Live() || opening != generation || entry.HousingOpening != generation
+        if (addon == null || addon != Live() || opening != generation || entry.HousingOpening != generation
             || !state.NativeOpen || !state.Open || state.Released || !ReferenceEquals(state.Snapshot, snapshot)
             || BetweenAreas || !Enabled || Service.ClientState.IsPvP || !canPresent() || !addon->IsVisible
             || !addon->IsReady || !RootOffscreen(addon) || GamepadMode != pad
             || (pad ? !OwnsGamepadInput(addon) : addon->ShouldIgnoreInputs())) return false;
+        var dialog = Service.GameGui.GetAddonByName<AtkUnitBase>("SelectYesno");
+        if (dialog != null && dialog->IsVisible) return false;
         var data = NativeData(addon);
         if (!housing.TryRead(addon, data, generation, out var rows, out var origin, out _)
             || origin != housingOrigin || origin.Current != snapshot.CurrentIndex || !rows.SequenceEqual(snapshot.Entries)

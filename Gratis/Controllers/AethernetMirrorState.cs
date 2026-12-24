@@ -12,7 +12,7 @@ public readonly record struct AethernetChooseContext(bool FrameworkThread = true
     bool CanPresent = true, bool NativeOpen = true);
 
 internal readonly record struct HousingAethernetSelection(AethernetSnapshot Snapshot, AethernetEntry Entry,
-    bool Gamepad, double ExpiresAt) {
+    bool Gamepad, int NativeSelected, double ExpiresAt) {
     internal bool Matches(AethernetSnapshot snapshot, AethernetEntry entry, bool gamepad, double now) =>
         ReferenceEquals(Snapshot, snapshot) && Entry == entry && Gamepad == gamepad && now <= ExpiresAt;
 }
