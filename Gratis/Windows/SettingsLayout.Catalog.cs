@@ -253,6 +253,9 @@ public sealed partial class SettingsLayout {
         Add("PartyMarkerColor", "Alliance colour");
         Group("Markers", "Marker colours and size", Gratis);
         Add("OtherPlayerMarkerColor", "Other players custom colour", tip: MarkerColors.PriorityTip);
+        Add("UsePartyMemberMarkerColor", "Use a custom party member colour",
+            tip: "Party member dots use the map accent colour when this is off.");
+        Add("PartyMemberMarkerColor", "Party member custom colour", when: c => c.UsePartyMemberMarkerColor);
         Add("EnemyEngagedMarkerColor", "Engaged enemies custom colour", tip: MarkerColors.PriorityTip);
         Add("EnemyIdleMarkerColor", "Idle enemies custom colour", tip: MarkerColors.PriorityTip);
         Group("Markers", "Player");

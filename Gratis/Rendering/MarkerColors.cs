@@ -3,10 +3,11 @@ using System.Numerics;
 namespace Gratis.Rendering;
 
 public static class MarkerColors {
-    public const string PriorityTip = "Quest, FATE and hunting-log gold, party accent, alliance colour and other special tints always win over these colours. Engaged enemies also have an outer ring. Applies in Gratis; player colours use dot markers.";
+    public const string PriorityTip = "Party and alliance colours and special tints like quest, FATE and hunting-log gold "
+        + "take priority. Engaged enemies also have an outer ring. In Gratis, player colours apply to dot markers.";
 
     public static bool IsCustomPath(string path) => path is
-        "OtherPlayerMarkerColor" or "EnemyEngagedMarkerColor" or "EnemyIdleMarkerColor";
+        "OtherPlayerMarkerColor" or "PartyMemberMarkerColor" or "EnemyEngagedMarkerColor" or "EnemyIdleMarkerColor";
 
     public static bool IsUnreadable(Vector4 color) => color.W <= .02f;
 
@@ -15,7 +16,9 @@ public static class MarkerColors {
         : engaged ? config.EnemyEngagedMarkerColor : config.EnemyIdleMarkerColor;
 
     public static Vector4 Player(MapDrawingConfig config, MarkerIconFamily family, Vector4 tint) {
-        if (family == MarkerIconFamily.Party) return config.AccentColor * tint;
+        if (family == MarkerIconFamily.Party)
+            return (config.IsGratis && config.UsePartyMemberMarkerColor
+                ? config.PartyMemberMarkerColor : config.AccentColor) * tint;
         if (family == MarkerIconFamily.Alliance) return config.PartyMarkerColor * tint;
         if (!config.IsGratis || tint.X != 1 || tint.Y != 1 || tint.Z != 1) return tint;
         return config.OtherPlayerMarkerColor * tint;
