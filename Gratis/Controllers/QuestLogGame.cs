@@ -131,6 +131,7 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
                     Completed = data != null && Service.UnlockState.IsQuestCompleted(data.Row),
                     Repeatable = data?.Row.IsRepeatable ?? false, ClientKnown = true,
                     CanAbandon = data is { Row.CanCancel: true } && data.Bucket != QuestBucket.Scenario,
+                    CanOpenInJournal = data != null,
                     Priority = marked[id].Priority, Hidden = marked[id].Hidden,
                 };
                 return data == null ? quest : WithRequirements(quest, data.Row);
@@ -284,6 +285,10 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
         System.MapWindow.ProcessingCommand = true;
         return true;
     }
+
+    public Task<bool> OpenInJournal(QuestLogQuest quest, ulong character) => quest.CanOpenInJournal
+        ? System.JournalController?.OpenForQuest(quest.RowId, character) ?? Task.FromResult(false)
+        : Task.FromResult(false);
 
     public void Dispose() => Service.Framework.Update -= Update;
 }

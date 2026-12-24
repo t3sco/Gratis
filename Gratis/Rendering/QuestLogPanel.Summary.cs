@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.Numerics;
+using System.Threading.Tasks;
 #if GRATIS_PREVIEW
 using ImGuiNET;
 #else
@@ -15,6 +16,8 @@ public sealed partial class QuestLogPanel {
     public IReadOnlyList<Vector4> RewardBounds => rewardBounds;
     public Vector4 RewardMenuBounds => itemTooltip.MenuBounds;
     private const string AbandonLabel = "Abandon", ConfirmLabel = "Confirm abandon";
+    private Task<bool>? journalOpen;
+    private ulong journalOpenCharacter;
 
     private readonly record struct Footer(string MapLabel, bool ShowNote, float MapWidth, float AbandonWidth,
         bool Stacked, float Height);
@@ -104,6 +107,8 @@ public sealed partial class QuestLogPanel {
                 DetailChips(quest, s);
                 DetailDivider(s);
             }
+            if (Tab == QuestLogTab.Accepted && quest.CanOpenInJournal)
+                DrawJournalAction(quest, s, bar);
             if (footer.ShowNote || compact && target == null && quest.DestinationNote.Length > 0)
                 ImGui.TextWrapped(quest.DestinationNote);
             if (quest.StartNpc.Length > 0) {
@@ -158,6 +163,27 @@ public sealed partial class QuestLogPanel {
             else ImGui.SameLine(0, 8 * s);
             DrawAbandon(quest, text.Id, footer.AbandonWidth, s, bar);
         }
+    }
+
+    private void DrawJournalAction(QuestLogQuest quest, float s, float height) {
+        const string label = "Open in game Journal";
+        var width = ImGui.GetContentRegionAvail().X;
+        using var small = TextDrawing.Measure(label).X + 8 * s > width
+            ? MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Chip)?.Push() : null;
+        if (!ActionButton.Draw("##quest-detail-game-journal", label,
+            new(ActionFaces.QuestMap, Enabled: journalOpen == null, Size: new(width, height))) || !DetailOpen)
+            return;
+        abandonConfirm.Clear();
+        journalOpenCharacter = snapshot.Character;
+        journalOpen = source?.OpenInJournal(quest, journalOpenCharacter);
+    }
+
+    private void CheckJournalOpen() {
+        if (journalOpen is not { IsCompleted: true } result) return;
+        journalOpen = null;
+        _ = result.Exception;
+        if (snapshot.Character == journalOpenCharacter && (!result.IsCompletedSuccessfully || !result.Result))
+            MapDrawContext.Current.ContextMenu.Notify("Could not open the game Journal for this quest.");
     }
 
     private void DrawMapAction(QuestLogQuest quest, Controllers.PlaceEntry? target, string label, Vector2 size, float s) {

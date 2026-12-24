@@ -12,6 +12,7 @@ public partial class MapWindow {
         windowFrame.Draw(this);
         PlacePalette.CaptureGameKeys();
         System.JournalController?.ReleasePassiveKeyboardCapture();
+        System.JournalController?.ReleaseInputForVisit();
     }
 
     SystemConfig Rendering.IMapWindowHost.Config => System.SystemConfig;

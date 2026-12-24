@@ -139,6 +139,7 @@ public sealed partial class QuestLogPanel {
             source = context.QuestLogSource;
         }
         snapshot = source.Snapshot;
+        CheckJournalOpen();
         if (character != snapshot.Character) {
             if (character != 0)
                 OnClose();
