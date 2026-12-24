@@ -27,16 +27,16 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
-        new ChangelogRelease("0.1.4.5", "24 Dec 2026", "housing aethernet and party marker colours", [
+        new ChangelogRelease("0.1.4.5", "24 Dec 2026", "Housing Aethernet and party marker colours", [
             new(ChangeKind.New, [
-                "choose a party member marker colour separately from the other-player colour."]),
+                "Choose a party member marker colour separately from the other-player colour."]),
             new(ChangeKind.Improved, [
-                "aethernet destination icons follow the icon size setting and grow as the map zooms.",
-                "controller hints sit beside the controls they explain."]),
+                "Aethernet destination icons follow the icon size setting and grow as the map zooms.",
+                "Controller hints sit beside the controls they explain."]),
             new(ChangeKind.Fixed, [
-                "gratis aethernet opens at outdoor housing shards in all five districts, including subdivisions.",
-                "housing maps open on the current stop, and clicking outside keeps the gratis window open.",
-                "the narrow controller map shows the travel confirmation prompt. thanks to Aphelionxg for the detailed testing, logs, and follow-up across builds."]),
+                "Gratis Aethernet opens at outdoor housing shards in all five districts, including subdivisions.",
+                "Housing maps open on the current stop, and clicking outside keeps the Gratis window open.",
+                "The narrow controller map shows the travel confirmation prompt. Thanks to Aphelionxg for the detailed testing, logs, and follow-up across builds."]),
         ]),
         new ChangelogRelease("0.1.4.4", "24 Dec 2026", "Aethernet on controller and a tidier quest log", [
             new(ChangeKind.New, [
