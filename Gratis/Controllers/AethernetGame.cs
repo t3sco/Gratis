@@ -371,6 +371,11 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         if (!Service.Framework.IsInFrameworkUpdateThread) { why = "not ready"; return false; }
         if (Service.ClientState.TerritoryType == HousingAethernetList.LavenderBeds) {
             if (!housing.TryRead(addon, NativeData(addon), opening, out entries, out var origin, out why)) return false;
+            if (origin.Layout is not { DestinationCount: 16, MainStops: 8 }
+                || entries[0].MapId != 82 || entries[origin.Layout.MainStops].MapId != 193) {
+                why = "unverified Lavender Beds destination profile";
+                return false;
+            }
             if (housingOrigin != default && housingOrigin != origin) {
                 why = "Lavender Beds ward or destination list changed";
                 return false;
@@ -487,6 +492,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             return refusal;
         }
         var snapshot = state.Snapshot!;
+        var origin = housingOrigin;
         var generation = opening;
         var pad = GamepadMode;
         var now = Now;
@@ -503,13 +509,13 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             return state.Choose(entry, context, now, index => {
                 if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out var freshSelected)
                     || freshSelected != index
-                    || HousingAethernetList.PrepareClick(addon, index) != HousingAethernetList.ClickReadiness.Ready)
+                    || HousingAethernetList.PrepareClick(addon, origin, index) != HousingAethernetList.ClickReadiness.Ready)
                     throw new InvalidOperationException("Could not confirm the selected Lavender Beds destination");
-                HousingAethernetList.DispatchClick(addon, index);
+                HousingAethernetList.DispatchClick(addon, origin, index);
             });
         }
 
-        var readiness = HousingAethernetList.PrepareClick(addon, entry.Index, allowScroll);
+        var readiness = HousingAethernetList.PrepareClick(addon, origin, entry.Index, allowScroll);
         if (opening != generation || addon != Live()) return "Lavender Beds destinations changed";
         if (readiness == HousingAethernetList.ClickReadiness.Scrolled) {
             housingScrolled = entry;
@@ -520,7 +526,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
 
         // Let the native menu select a different row. A row already selected could travel on a click.
         if (selected != entry.Index) {
-            HousingAethernetList.DispatchClick(addon, entry.Index);
+            HousingAethernetList.DispatchClick(addon, origin, entry.Index);
             if (opening != generation || addon != Live()) return "Lavender Beds destinations changed";
             if (!TryGetHousingChoice(addon, generation, pad, snapshot, entry, out var selectedAfterClick)
                 || selectedAfterClick != entry.Index)
@@ -533,7 +539,8 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private bool TryGetHousingChoice(AddonTeleportTown* addon, long generation, bool pad, AethernetSnapshot snapshot,
         AethernetEntry entry, out int selected) {
         selected = -1;
-        if (addon == null || addon != Live() || opening != generation || entry.HousingOpening != generation
+        if (Service.ClientState.TerritoryType != HousingAethernetList.LavenderBeds
+            || addon == null || addon != Live() || opening != generation || entry.HousingOpening != generation
             || !state.NativeOpen || !state.Open || state.Released || !ReferenceEquals(state.Snapshot, snapshot)
             || BetweenAreas || !Enabled || Service.ClientState.IsPvP || !canPresent() || !addon->IsVisible
             || !addon->IsReady || !RootOffscreen(addon) || GamepadMode != pad
