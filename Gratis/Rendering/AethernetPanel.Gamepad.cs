@@ -87,7 +87,7 @@ public sealed partial class AethernetPanel {
         if (CanChoose) {
             if (map) {
                 if (mapMarkersFrame == ImGui.GetFrameCount() - 1
-                    && drawnMarkers.Any(marker => marker.Row.Entry.AetheryteId == selectedId))
+                    && drawnMarkers.Any(marker => marker.Row.Entry.DestinationId == selectedId))
                     submitMapSelection = selectedId;
             }
             else {

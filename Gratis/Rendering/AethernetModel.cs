@@ -156,9 +156,9 @@ public static class AethernetModel {
 
     public static int Start(AethernetView view) => view.Filtered && view.Choosable.Count > 0 ? 0 : -1;
 
-    public static int Find(AethernetView view, uint aetheryteId) {
+    public static int Find(AethernetView view, uint destinationId) {
         for (var i = 0; i < view.Choosable.Count; i++)
-            if (view.Choosable[i].Entry.AetheryteId == aetheryteId)
+            if (view.Choosable[i].Entry.DestinationId == destinationId)
                 return i;
         return -1;
     }

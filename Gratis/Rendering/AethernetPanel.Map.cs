@@ -243,9 +243,9 @@ public sealed partial class AethernetPanel {
         mapView.Step(io.DeltaTime, UiMotion.Full);
         crop = mapView.Crop(defaultCrop, aspect);
         if (GamepadMap && GamepadSelection && target is { } markerTarget && markerTarget.MapId == shown
-            && markerTarget.AetheryteId != cropSelectionFor && info is { } selectedMap
+            && markerTarget.DestinationId != cropSelectionFor && info is { } selectedMap
             && AethernetMapLayout.Uv(markerTarget.World, selectedMap) is { } selectedUv) {
-            cropSelectionFor = markerTarget.AetheryteId;
+            cropSelectionFor = markerTarget.DestinationId;
             if (selectedUv.X < crop.X || selectedUv.X > crop.Z || selectedUv.Y < crop.Y || selectedUv.Y > crop.W) {
                 mapView.Reset();
                 crop = defaultCrop;
@@ -293,11 +293,11 @@ public sealed partial class AethernetPanel {
         var hit = pointerOver && !dragging && !overReset ? AethernetMapLayout.HitTest(CollectionsMarshal.AsSpan(markerCentres),
             CollectionsMarshal.AsSpan(markerSizes), pointer, s) : -1;
         var hitRow = hit >= 0 ? mapMarkers[hit].Row : null;
-        paneHoverId = hitRow?.Entry.AetheryteId ?? 0;
+        paneHoverId = hitRow?.Entry.DestinationId ?? 0;
         paneChoosable = hitRow is { Enabled: true } ? hitRow.Entry : null;
         if (activated && CanChoose && hitRow is { Enabled: true })
-            panePressedId = hitRow.Entry.AetheryteId;
-        if (clicked && !dragged && hitRow is { Enabled: true } && panePressedId == hitRow.Entry.AetheryteId)
+            panePressedId = hitRow.Entry.DestinationId;
+        if (clicked && !dragged && hitRow is { Enabled: true } && panePressedId == hitRow.Entry.DestinationId)
             Choose(hitRow, now);
         if (released) {
             panePressedId = 0;
@@ -308,8 +308,8 @@ public sealed partial class AethernetPanel {
         DrawUsual(list, context, map, shown, crop, min, size, s, scales, pointerOver && !dragging && !overReset, pointer,
             hit >= 0);
 
-        var lit = (!GamepadSelection ? hitRow?.Entry.AetheryteId ?? listPointed?.AetheryteId : null)
-            ?? (hasSelection && SelectedIndex is >= 0 and var selected ? view.Choosable[selected].Entry.AetheryteId : 0);
+        var lit = (!GamepadSelection ? hitRow?.Entry.DestinationId ?? listPointed?.DestinationId : null)
+            ?? (hasSelection && SelectedIndex is >= 0 and var selected ? view.Choosable[selected].Entry.DestinationId : 0);
         MapLitId = lit;
         var litIndex = -1;
         var guideIndex = -1;
@@ -317,7 +317,7 @@ public sealed partial class AethernetPanel {
             var guided = GuideId != 0 && mapMarkers[i].Row.Entry.AetheryteId == GuideId;
             if (guided)
                 guideIndex = i;
-            if (mapMarkers[i].Row.Entry.AetheryteId == lit && lit != 0) {
+            if (mapMarkers[i].Row.Entry.DestinationId == lit && lit != 0) {
                 litIndex = i;
                 continue;
             }

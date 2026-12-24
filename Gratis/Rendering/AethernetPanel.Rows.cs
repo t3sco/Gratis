@@ -241,8 +241,8 @@ public sealed partial class AethernetPanel {
     private AethernetEntry? DrawRow(AethernetRow row, float width, float s, double now, uint scrollId) {
         var context = MapDrawContext.Current;
         var start = ImGui.GetCursorScreenPos();
-        var id = row.Entry.AetheryteId;
-        var guided = GuideId != 0 && id == GuideId;
+        var id = row.Entry.DestinationId;
+        var guided = GuideId != 0 && row.Entry.AetheryteId == GuideId;
         var size = new Vector2(width, (guided ? 52 : RowHeight) * s);
         ImGui.PushID((int)id);
         var clicked = ChromeControls.Button("##aethernet-row", size);
@@ -256,13 +256,13 @@ public sealed partial class AethernetPanel {
         var pointed = ImGui.IsItemHovered();
         if (pointed)
             listPointed = row.Entry;
-        var hovered = pointed || row.Enabled && paneHoverId == row.Entry.AetheryteId;
+        var hovered = pointed || row.Enabled && paneHoverId == id;
         var pressed = ImGui.IsItemActive();
         var bounds = ItemBounds();
         bounds.W = MathF.Min(bounds.W, ImGui.GetWindowPos().Y + ImGui.GetWindowHeight());
         if (bounds.W > bounds.Y)
             rows.Add((row, bounds));
-        var selected = row.Enabled && hasSelection && selectedId == row.Entry.AetheryteId;
+        var selected = row.Enabled && hasSelection && selectedId == id;
         if (row.Enabled && visible && row.Number > 0)
             visibleNumbers |= 1 << row.Number;
         if (selected && scrollToSelected) {

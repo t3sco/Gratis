@@ -196,7 +196,7 @@ public sealed partial class AethernetPanel {
             return;
         actedFrame = ImGui.GetFrameCount();
         Chosen++;
-        if (row.Entry.AetheryteId == GuideId) {
+        if (GuideId != 0 && row.Entry.AetheryteId == GuideId) {
             guideScrolledFor = 0;
             guideScrollTries = 0;
         }
@@ -224,7 +224,7 @@ public sealed partial class AethernetPanel {
             selectedByArrow = false;
             var start = AethernetModel.Start(view);
             hasSelection = start >= 0;
-            selectedId = hasSelection ? view.Choosable[start].Entry.AetheryteId : 0;
+            selectedId = hasSelection ? view.Choosable[start].Entry.DestinationId : 0;
             scrollToSelected = hasSelection;
         }
         else if (hasSelection && AethernetModel.Find(view, selectedId) < 0)
@@ -298,7 +298,7 @@ public sealed partial class AethernetPanel {
         for (var number = 1; number <= AethernetModel.NumberKeys; number++)
             if ((ImGui.IsKeyPressed(Digit(number, false), false) || ImGui.IsKeyPressed(Digit(number, true), false))
                 && AethernetModel.ForNumber(view, number) is { } row) {
-                selectedId = row.Entry.AetheryteId;
+                selectedId = row.Entry.DestinationId;
                 hasSelection = selectedByArrow = scrollToSelected = true;
                 submitSelection = (previousNumbers & (1 << number)) != 0;
                 break;
@@ -315,11 +315,11 @@ public sealed partial class AethernetPanel {
         if (next < 0 || markersOnly && !HasMapMarker(view.Choosable[next]))
             return;
         hasSelection = selectedByArrow = scrollToSelected = true;
-        selectedId = view.Choosable[next].Entry.AetheryteId;
+        selectedId = view.Choosable[next].Entry.DestinationId;
     }
 
     private void UpdateHighlight(AethernetEntry? candidate, double now) {
-        if (candidate?.AetheryteId != pending?.AetheryteId) {
+        if (candidate?.DestinationId != pending?.DestinationId) {
             pending = candidate;
             pendingSince = now;
             if (candidate is null && lit) {
@@ -328,9 +328,9 @@ public sealed partial class AethernetPanel {
                 Highlight?.Invoke(null);
             }
         }
-        else if (candidate is not null && litId != candidate.AetheryteId && now - pendingSince >= HoverDwell) {
+        else if (candidate is not null && litId != candidate.DestinationId && now - pendingSince >= HoverDwell) {
             lit = true;
-            litId = candidate.AetheryteId;
+            litId = candidate.DestinationId;
             Highlight?.Invoke(candidate);
         }
     }
