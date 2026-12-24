@@ -23,6 +23,7 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
     private QuestLogSnapshot snapshot = QuestLogSnapshot.Loading;
     private long nextRead, nextProgress, nextPrepare;
     private ulong character;
+    private ulong acceptedListCharacter;
     private string acceptance = "";
     private uint? progressExpansion;
     private QuestLogProgress? progress;
@@ -30,11 +31,21 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
     private bool loggedFailure;
     public QuestLogSnapshot Snapshot => Volatile.Read(ref snapshot);
     public IItemTooltipSource Items { get; } = new ItemTooltipProvider();
+    public unsafe ulong AcceptedListCharacter {
+        get {
+            if (!Service.ClientState.IsLoggedIn || Service.ObjectTable.LocalPlayer is not { } player
+                || player.GameObjectId != Snapshot.Character)
+                return 0;
+            var state = PlayerState.Instance();
+            return state != null && state->IsLoaded ? state->ContentId : 0;
+        }
+    }
 
     public QuestLogGame() => Service.Framework.Update += Update;
 
     private void Publish(QuestLogStatus status, QuestLogQuest[]? quests = null, uint scenarioQuestId = 0) =>
         Volatile.Write(ref snapshot, new(++revision, status, quests ?? [], scenarioQuestId, progress, character) {
+            AcceptedListCharacter = acceptedListCharacter,
             Completed = status == QuestLogStatus.Ready ? completed : [],
             Unaccepted = status == QuestLogStatus.Ready ? unaccepted : [],
             HistoryLoading = historyIndex < historyRows.Length,
@@ -45,6 +56,7 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
         if (character == 0 && Snapshot.Status == QuestLogStatus.Loading)
             return;
         character = 0;
+        acceptedListCharacter = 0;
         acceptance = "";
         progress = null;
         progressExpansion = null;
@@ -71,9 +83,10 @@ public sealed partial class QuestLogGame : IQuestLogSource, IDisposable {
                 return;
             }
             var currentCharacter = player.GameObjectId;
-            if (character != currentCharacter) {
+            if (character != currentCharacter || acceptedListCharacter != state->ContentId) {
                 Clear();
                 character = currentCharacter;
+                acceptedListCharacter = state->ContentId;
             }
             if (metadata == null) {
                 if (loading is null && now < nextPrepare)

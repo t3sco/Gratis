@@ -9,6 +9,9 @@ namespace Gratis.Rendering;
 public enum QuestLogStatus { Loading, Ready, Unavailable }
 public enum QuestLogTab { Accepted, Completed, Unaccepted }
 
+[Flags]
+public enum QuestLogListPreference { None = 0, Pinned = 1, Hidden = 2 }
+
 public sealed record QuestLogQuest(uint RowId, string Name, ushort Level, QuestBucket Bucket,
     uint Icon, string Objective, string Duty, IReadOnlyList<PlaceEntry> Targets) {
     public uint Expansion { get; init; }
@@ -44,6 +47,7 @@ public sealed record QuestLogProgress(uint Expansion, string Name, uint Icon, in
 public sealed record QuestLogSnapshot(int Revision, QuestLogStatus Status, IReadOnlyList<QuestLogQuest> Quests,
     uint CurrentScenarioQuestId = 0, QuestLogProgress? Progress = null, ulong Character = 0) {
     public static readonly QuestLogSnapshot Loading = new(0, QuestLogStatus.Loading, []);
+    public ulong AcceptedListCharacter { get; init; }
     public IReadOnlyList<QuestLogQuest> Completed { get; init; } = [];
     public IReadOnlyList<QuestLogQuest> Unaccepted { get; init; } = [];
     public bool HistoryLoading { get; init; }
@@ -53,6 +57,7 @@ public sealed record QuestLogSnapshot(int Revision, QuestLogStatus Status, IRead
 
 public interface IQuestLogSource {
     QuestLogSnapshot Snapshot { get; }
+    ulong AcceptedListCharacter => Snapshot.AcceptedListCharacter;
     IItemTooltipSource? Items => null;
     bool Show(QuestLogQuest quest);
     Task<bool> OpenInJournal(QuestLogQuest quest, ulong character) => Task.FromResult(false);

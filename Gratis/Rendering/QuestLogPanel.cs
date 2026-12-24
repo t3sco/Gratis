@@ -21,6 +21,7 @@ public sealed partial class QuestLogPanel {
     private readonly QuestLogPresentation presentation = new();
     private bool focusSearch, keyboard, gesture, swallowEscape, suspended, initialized;
     private ulong character;
+    private ulong acceptedListCharacter;
     private uint selected;
     private bool searchOpen, rowKeyboard;
     private bool shortcutFocus;
@@ -141,13 +142,10 @@ public sealed partial class QuestLogPanel {
         snapshot = source.Snapshot;
         CheckJournalOpen();
         if (character != snapshot.Character) {
-            if (character != 0)
-                OnClose();
-            character = snapshot.Character;
-            query = "";
-            collapsed.Clear();
-            selected = 0;
+            ResetCharacter();
         }
+        else if (acceptedListCharacter != snapshot.AcceptedListCharacter)
+            ResetCharacter();
         presentation.Update(snapshot);
         if (host.Config.QuestLogPinned)
             IsOpen = true;
@@ -374,7 +372,9 @@ public sealed partial class QuestLogPanel {
             list.PopClipRect();
             ImGui.SetCursorScreenPos(searchStart + new Vector2(0, searchHeight * searchReveal));
         }
-        presentation.Filter(ActiveQuery, Tab, context.Config.QuestLogShowLocked);
+        var preferences = Tab == QuestLogTab.Accepted
+            ? context.Config.GetAcceptedListPreferences(CurrentAcceptedListCharacter) : null;
+        presentation.Filter(ActiveQuery, Tab, context.Config.QuestLogShowLocked, preferences);
         var scrollNotices = ImGui.GetContentRegionAvail().Y < 160 * s;
         if (!scrollNotices)
             DrawNotices();
@@ -409,16 +409,21 @@ public sealed partial class QuestLogPanel {
                 return;
             }
             var top = ImGui.GetCursorScreenPos().Y + ImGui.GetScrollY();
-            if (remaining.Y < 96 * s) {
-                var widthAvailable = MathF.Max(1, ImGui.GetContentRegionAvail().X - 4 * s);
-                var count = 0;
+            var compactList = remaining.Y < 96 * s;
+            var rowWidth = MathF.Max(1, ImGui.GetContentRegionAvail().X - (compactList ? 4 : 6) * s);
+            // Keep a compact single search result visible so Enter can select it.
+            var showListHeading = !compactList || presentation.Filtered.Length != 1 || ActiveQuery.Length == 0;
+            DrawAcceptedListSection("Pinned in Gratis", presentation.Pinned, rowWidth, top, s, showListHeading);
+            if (compactList) {
+                var count = presentation.Pinned.Length;
                 foreach (var group in presentation.Groups)
                     foreach (var quest in group.Quests)
-                        DrawRow(quest, widthAvailable, top, s, trailingGap: ++count < presentation.Filtered.Length);
+                        DrawRow(quest, rowWidth, top, s, trailingGap: ++count < presentation.Filtered.Length);
             }
             else
                 foreach (var group in presentation.Groups)
                     DrawSection(group.Bucket, group.Quests, top, s);
+            DrawAcceptedListSection("Hidden in Gratis", presentation.Hidden, rowWidth, top, s, showListHeading, hidden: true);
             if (scrollNotices) DrawNotices();
         }
         finally { ImGui.EndChild(); ImGui.PopStyleVar(2); }
@@ -573,7 +578,8 @@ public sealed partial class QuestLogPanel {
         return matches;
     }
 
-    private void DrawRow(QuestLogQuest quest, float width, float clipTop, float s, bool trailingGap = true) {
+    private void DrawRow(QuestLogQuest quest, float width, float clipTop, float s, bool trailingGap = true,
+        bool hiddenInGratis = false) {
         using var benchmark = BenchmarkProbe.Measure(BenchmarkSection.QuestRow);
         var start = ImGui.GetCursorScreenPos();
         var height = MathF.Min(RowHeight(s), ImGui.GetWindowHeight());
@@ -616,9 +622,12 @@ public sealed partial class QuestLogPanel {
         if (ImGui.IsItemVisible()) {
             var context = MapDrawContext.Current;
             var list = ImGui.GetWindowDrawList();
+            var rowAccent = hiddenInGratis ? GratisTheme.Secondary : context.Config.AccentColor;
+            var primary = hiddenInGratis ? Vector4.Lerp(GratisTheme.Primary, GratisTheme.Secondary, .45f)
+                : GratisTheme.Primary;
             if (match && Opacity >= .99f)
                 searchChoice = (ImGui.GetFrameCount(), quest.RowId, query);
-            PaletteRowDrawing.Background(list, start, size, context.Config.AccentColor, selected == quest.RowId,
+            PaletteRowDrawing.Background(list, start, size, rowAccent, selected == quest.RowId,
                 hovered, s);
             ChromeControls.Feedback(list, start, start + size, selected == quest.RowId, fill: false);
             if (match)
@@ -627,7 +636,7 @@ public sealed partial class QuestLogPanel {
             if (quest.RowId == CurrentScenarioQuestId) {
                 ScenarioRimQuestId = quest.RowId;
                 ScenarioRimOpacity = ScenarioRimAlpha(ImGui.GetTime(), UiMotion.Full);
-                var color = GratisTheme.WarmAccent with { W = ScenarioRimOpacity };
+                var color = (hiddenInGratis ? GratisTheme.Secondary : GratisTheme.WarmAccent) with { W = ScenarioRimOpacity };
                 var radius = GratisTheme.Radius.Control * s;
                 MapWindowDrawing.DrawGradientRing(list, start, start + size, radius, 4 * s, color with { W = color.W / 2 }, 2);
                 FrameMaterialDrawing.DrawStroke(list, start, start + size, radius, s, color);
@@ -639,7 +648,11 @@ public sealed partial class QuestLogPanel {
             if (!single && icon.Handle != default) {
                 var iconSize = icon.Size * (24 * s / MathF.Max(1, MathF.Max(icon.Size.X, icon.Size.Y)));
                 var iconMin = start + new Vector2(18, 25) * s - iconSize / 2;
-                list.AddImage(icon.Handle, iconMin, iconMin + iconSize);
+                if (hiddenInGratis)
+                    list.AddImage(icon.Handle, iconMin, iconMin + iconSize, Vector2.Zero, Vector2.One,
+                        ImGui.GetColorU32(Vector4.One with { W = .45f }));
+                else
+                    list.AddImage(icon.Handle, iconMin, iconMin + iconSize);
             }
             var text = single ? start + new Vector2(6 * s, (height - ImGui.GetFontSize()) / 2)
                 : start + new Vector2(38, 8) * s;
@@ -655,14 +668,14 @@ public sealed partial class QuestLogPanel {
                 if (QuestLogFlags.ShowPriority(quest, Tab)) {
                     priorityWidth = TextDrawing.Measure(QuestLogFlags.PriorityLabel).X + 12 * s;
                     PaletteRowDrawing.Pill(list, start + new Vector2(width - levelWidth - priorityWidth - 14 * s, 8 * s),
-                        QuestLogFlags.PriorityLabel, GratisTheme.WarmAccent, s);
+                        QuestLogFlags.PriorityLabel, hiddenInGratis ? muted : GratisTheme.WarmAccent, s);
                     priorityWidth += 6 * s;
                 }
             }
             var shownName = ChromeControls.FitLabel(quest.Name,
                 MathF.Max(1, textWidth - levelWidth - priorityWidth - (compact ? 0 : 8 * s)));
             var rowCut = compact || shownName != quest.Name;
-            TextDrawing.Draw(list, text, ImGui.GetColorU32(GratisTheme.Primary), shownName);
+            TextDrawing.Draw(list, text, ImGui.GetColorU32(primary), shownName);
             var objective = Tab == QuestLogTab.Unaccepted ? QuestLogTitleCase.Of(quest.StartNpc)
                 : Tab == QuestLogTab.Completed ? ""
                 : quest.Objective.Length > 0 ? quest.Objective
@@ -683,10 +696,10 @@ public sealed partial class QuestLogPanel {
                 TextDrawing.Draw(list, text + new Vector2(0, 20 * s), ImGui.GetColorU32(muted), shownObjective);
                 if (progressWidth > 0)
                     TextDrawing.Draw(list, text + new Vector2(textWidth - progressWidth - pillInset, 20 * s),
-                        ImGui.GetColorU32(GratisTheme.Primary), progress);
+                        ImGui.GetColorU32(primary), progress);
                 if (dutyWidth > 0)
                     PaletteRowDrawing.Pill(list, start + new Vector2(width - dutyWidth - 8 * s, 28 * s),
-                        "Duty", GratisTheme.Crystal, s);
+                        "Duty", hiddenInGratis ? muted : GratisTheme.Crystal, s);
                 if (hiddenWidth > 0)
                     PaletteRowDrawing.Pill(list, start + new Vector2(width - dutyInset - (dutyWidth > 0 ? 6 : 8) * s
                         - hiddenWidth, 28 * s), QuestLogFlags.HiddenLabel, muted, s);

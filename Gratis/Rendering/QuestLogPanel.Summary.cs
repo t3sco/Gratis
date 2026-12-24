@@ -111,6 +111,7 @@ public sealed partial class QuestLogPanel {
                 DrawJournalAction(quest, s, bar);
             if (footer.ShowNote || compact && target == null && quest.DestinationNote.Length > 0)
                 ImGui.TextWrapped(quest.DestinationNote);
+            DrawAcceptedListActions(quest, s, bar);
             if (quest.StartNpc.Length > 0) {
                 DetailHeading("WHERE", s);
                 ImGui.TextWrapped(QuestLogTitleCase.Of(quest.StartNpc));
