@@ -55,7 +55,8 @@ internal sealed unsafe class HousingAethernetList {
         var values = addon->AtkValues;
         var list = addon->List;
         if (values == null || addon->AtkValuesCount < DisplayStart + DisplayWidth * layout.DisplayCount
-            || ReadUInt(values[2]) != layout.DisplayCount || list->ItemCount != layout.DisplayCount || !HasClickListener(list, addon)
+            || ReadUInt(values[2]) != layout.DisplayCount || list->ItemCount != layout.DisplayCount
+            || list->Items.Count < layout.DisplayCount || !HasClickListener(list, addon)
             || !MatchesDisplay(values, list, 0, 4) || !MatchesDisplay(values, list, layout.SubdivisionHeader, 4)) {
             why = "unverified housing destination list layout";
             return false;
@@ -96,7 +97,8 @@ internal sealed unsafe class HousingAethernetList {
         var list = addon->List;
         var displayIndex = origin.Layout.DisplayIndex(index);
         if (list == null || (nint)list != origin.List || list->ItemCount != origin.Layout.DisplayCount
-            || !HasClickListener(list, addon) || list->GetItemDisabledState(displayIndex)) return ClickReadiness.Unavailable;
+            || list->Items.Count < origin.Layout.DisplayCount || !HasClickListener(list, addon)
+            || list->GetItemDisabledState(displayIndex)) return ClickReadiness.Unavailable;
         var item = list->GetItem(displayIndex);
         if (item == null || item->IsHidden || item->UIntValues.Count <= CallbackSlot || item->UIntValues[0] != 0
             || item->UIntValues[CallbackSlot] != index) return ClickReadiness.Unavailable;
