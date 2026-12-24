@@ -78,6 +78,13 @@ public sealed partial class AethernetPanel {
             return HandleGamepadSearch(input);
         var map = gamepadTab == GamepadTab.Map;
         var needsSelection = map ? !SelectedMapMarker() : SelectedIndex < 0;
+        if (needsSelection && !map && input.Vertical == 0 && !input.Confirm
+            && view.Current is { HousingAethernetId: not 0, MapId: not 0 } current) {
+            var local = AethernetModel.FirstOnMap(view, current.MapId);
+            if (local >= 0)
+                SelectByNavigation(local);
+            return false;
+        }
         if (input.Vertical != 0 || needsSelection) {
             MoveSelection(input.Vertical == 0 ? 1 : input.Vertical, markersOnly: map, fromStart: needsSelection);
             return input.Vertical != 0 || input.Confirm;
@@ -148,26 +155,50 @@ public sealed partial class AethernetPanel {
         }
     }
 
-    private void DrawGamepadHint(AethernetGamepadInput input, float width, float scale) {
+    private void DrawGamepadTitleHint(ImDrawListPtr list, AethernetGamepadInput input, Vector2 origin,
+        float left, float right, float scale) {
+        var width = right - left;
+        if (width <= 0)
+            return;
+        using var font = MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * scale, ChromeFontRole.Body)?.Push();
+        var label = $"{gamepadTab} · {input.ViewControls} Switch view";
+        using var fallback = TextDrawing.PushFallback(label);
+        if (TextDrawing.Measure(label).X > width)
+            label = ChromeControls.FitLabel($"{input.ViewControls} · {gamepadTab}", width);
+        var size = TextDrawing.Measure(label);
+        var at = origin + new Vector2(right - size.X, (CloseSize * scale - size.Y) / 2);
+        TextDrawing.Draw(list, at, ImGui.GetColorU32(GratisTheme.Secondary), label);
+    }
+
+    private void DrawGamepadSearchHint(float width, float scale) {
         var character = searchCharacters.Length == 0 ? "" : searchCharacters[searchCharacter];
         if (character == " ")
             character = "space";
-        var hint = gamepadTab switch {
-            GamepadTab.Map => $"↑↓ Marker · Confirm Travel · Stick Pan · {input.ZoomControls} Zoom · ← Reset",
-            GamepadTab.Search => $"← {character} → · Confirm Add · ↑ Delete · ↓ Clear",
-            _ => "↑↓ Stop · Confirm Travel · Cancel Close",
-        };
-        var list = ImGui.GetWindowDrawList();
-        var at = ImGui.GetCursorScreenPos();
-        var ink = ImGui.GetColorU32(GratisTheme.Secondary);
-        using (MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * scale, ChromeFontRole.Body)?.Push()) {
-            var title = gamepadTab == GamepadTab.Destinations ? "Destinations" : gamepadTab.ToString();
-            var first = $"{input.ViewControls} Switch view   ·   {title}";
-            var line = ImGui.GetTextLineHeight();
-            TextDrawing.Draw(list, at, ink, ChromeControls.FitLabel(first, width));
-            TextDrawing.Draw(list, at + new Vector2(0, line), ink, ChromeControls.FitLabel(hint, width));
-            ImGui.Dummy(new(0, 2 * line + 4 * scale));
-        }
+        var at = ImGui.GetCursorScreenPos() + new Vector2(4 * scale);
+        using var font = MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * scale, ChromeFontRole.Body)?.Push();
+        var label = $"← {character} → · Confirm Add · ↑ Delete · ↓ Clear";
+        using var fallback = TextDrawing.PushFallback(label);
+        var hint = ChromeControls.FitLabel(label, width - 8 * scale);
+        TextDrawing.Draw(ImGui.GetWindowDrawList(), at, ImGui.GetColorU32(GratisTheme.Secondary), hint);
+        ImGui.Dummy(new(0, ImGui.GetTextLineHeight() + 4 * scale));
+    }
+
+    private void DrawGamepadMapHint(ImDrawListPtr list, Vector2 min, Vector2 max, Vector4 resetBounds, float scale) {
+        if (!GamepadMap || !GamepadSelection || gamepadInput is not { } input)
+            return;
+        var right = max.X - 8 * scale;
+        var left = min.X + 8 * scale;
+        if (resetBounds.Z > resetBounds.X)
+            left = MathF.Max(left, resetBounds.Z + 6 * scale);
+        var face = PillFaces.PinLabel;
+        using var font = MapDrawContext.Current.GetChromeFont(GratisTheme.SmallTextSize * scale, ChromeFontRole.Body)?.Push();
+        var label = $"{input.ZoomControls} Zoom · Stick Pan · ← Reset";
+        using var fallback = TextDrawing.PushFallback(label);
+        var hint = ChromeControls.FitLabel(label, right - left - face.Padding.X * scale);
+        if (hint.Length == 0)
+            return;
+        var size = Pill.Measure(hint, face, scale);
+        Pill.Draw(list, new(right - size.X, max.Y - size.Y - 8 * scale), hint, face, scale, GratisTheme.Secondary);
     }
 
     private bool GamepadMap => gamepadInput is not null && gamepadTab == GamepadTab.Map;

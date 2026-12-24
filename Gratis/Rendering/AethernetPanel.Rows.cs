@@ -12,7 +12,7 @@ public sealed partial class AethernetPanel {
     private static readonly string[] Digits = ["", "1", "2", "3", "4", "5", "6", "7", "8", "9"];
     private string noMatchFor = "", noMatchText = "", countText = "";
     private int countFor = -1;
-    private bool rowWasPointed, drewFullMap;
+    private bool rowWasPointed, drewFullMap, housingPointerEngaged;
 
     private string CountText() {
         if (countFor != view.Total) {
@@ -42,7 +42,12 @@ public sealed partial class AethernetPanel {
         listPointed = null;
         GuideId = GuideTarget?.Invoke() ?? 0;
         GuideRowBounds = GuideChipBounds = Vector4.Zero;
-        filterActive = ImGui.GetIO().WantTextInput;
+        var io = ImGui.GetIO();
+        filterActive = io.WantTextInput;
+        if (!housingPointerEngaged && view.Current is { HousingAethernetId: not 0 }
+            && ImGui.IsWindowHovered(ImGuiHoveredFlags.RootAndChildWindows)
+            && (io.MouseDelta != Vector2.Zero || io.MouseWheel != 0 || ImGui.IsMouseClicked(ImGuiMouseButton.Left)))
+            housingPointerEngaged = true;
         if (gamepadInput is { } controller)
             UpdateInputFocus(controller);
         HandleFilterKeys();
@@ -64,10 +69,8 @@ public sealed partial class AethernetPanel {
         var paneWidth = hasMap ? AethernetMapLayout.PaneWidth(content, ColumnWidth(s), s) : 0;
         var width = paneWidth > 0 ? ColumnWidth(s) : content;
         var handled = false;
-        if (gamepadInput is { } controller) {
+        if (gamepadInput is { } controller)
             handled = GamepadSelection && HandleGamepad(controller, hasMap);
-            DrawGamepadHint(controller, content, s);
-        }
         if (dismissed)
             return;
         var top = ImGui.GetCursorScreenPos();
@@ -88,6 +91,8 @@ public sealed partial class AethernetPanel {
         DrawCurrent(list, width, s);
         ImGui.Dummy(new(0, CardGap * s));
         DrawFilter(width, s);
+        if (GamepadSelection && gamepadTab == GamepadTab.Search)
+            DrawGamepadSearchHint(width, s);
         if (!handled)
             HandleChoiceKeys();
         else
@@ -118,10 +123,16 @@ public sealed partial class AethernetPanel {
             TextDrawing.Draw(list, origin + new Vector2(2 * s, 7 * s), ImGui.GetColorU32(GratisTheme.Primary),
                 WindowTitle);
         }
-        if (view.Total > 0)
-            using (context.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Chip)?.Push())
-                PaletteRowDrawing.Pill(list, origin + new Vector2(titleWidth + 12 * s, 6 * s), CountText(),
-                    GratisTheme.Secondary, s);
+        var titleEnd = titleWidth + 2 * s;
+        if (view.Total > 0) {
+            using var font = context.GetChromeFont(GratisTheme.SmallTextSize * s, ChromeFontRole.Chip)?.Push();
+            var count = CountText();
+            var countX = titleWidth + 12 * s;
+            PaletteRowDrawing.Pill(list, origin + new Vector2(countX, 6 * s), count, GratisTheme.Secondary, s);
+            titleEnd = countX + Pill.Measure(count, PillFaces.PaletteRow, s).X;
+        }
+        if (GamepadSelection && gamepadInput is { } controller)
+            DrawGamepadTitleHint(list, controller, origin, titleEnd + 10 * s, width - (CloseSize + 6) * s, s);
         ImGui.SetCursorScreenPos(new(origin.X + width - CloseSize * s, origin.Y));
         if (ChromeControls.IconButton("##aethernet-close", GratisIcons.X, "", new(CloseSize * s), s))
             Dismiss();
@@ -253,7 +264,7 @@ public sealed partial class AethernetPanel {
         if (ImGui.IsItemActivated())
             rowPressedId = CanChoose && row.Enabled && visible ? id : 0;
         var released = ImGui.IsItemDeactivated();
-        var pointed = ImGui.IsItemHovered();
+        var pointed = ImGui.IsItemHovered() && (row.Entry.HousingAethernetId == 0 || housingPointerEngaged);
         if (pointed)
             listPointed = row.Entry;
         var hovered = pointed || row.Enabled && paneHoverId == id;

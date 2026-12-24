@@ -92,8 +92,7 @@ public static class AethernetMapLayout {
     }
 
     internal static MarkerScales ScaleMarkers(MapDrawingConfig config, Vector2 paneSize, float uiScale) {
-        // Limit the largest crystal to a quarter of the short side and preserve the size ratios between pins.
-        var max = Math.Clamp(MathF.Min(paneSize.X, paneSize.Y) / (4 * MainSize * uiScale), 0, 2.5f);
+        var max = MaximumMarkerScale(paneSize, uiScale);
         var min = MathF.Min(.6f, max);
         float PixelsPerUnit(float ratio) => Math.Clamp(float.IsNaN(ratio) ? 1 : ratio, min, max) * uiScale;
 
@@ -101,6 +100,15 @@ public static class AethernetMapLayout {
             PixelsPerUnit(MarkerVisual.FlatBaseSize(config) / MapDrawingConfig.DefaultFlatMarkerSize),
             PixelsPerUnit(config.PlayerIconScale / MapDrawingConfig.DefaultPlayerIconScale));
     }
+
+    internal static float ScaleDestinationMarkers(float baseScale, Vector2 paneSize, float uiScale, float zoom) {
+        var max = MaximumMarkerScale(paneSize, uiScale) * uiScale;
+        return Math.Clamp(baseScale * ViewportMath.SymbolScale(zoom), MathF.Min(.6f * uiScale, max), max);
+    }
+
+    // Keep the largest crystal within a quarter of the short side without changing the pin size ratios.
+    private static float MaximumMarkerScale(Vector2 paneSize, float uiScale) =>
+        Math.Clamp(MathF.Min(paneSize.X, paneSize.Y) / (4 * MainSize * uiScale), 0, 2.5f);
 
     public static int HitTest(ReadOnlySpan<Vector2> centres, ReadOnlySpan<float> sizes, Vector2 point, float scale) {
         var best = -1;

@@ -144,6 +144,8 @@ public sealed partial class AethernetPanel {
         var target = GamepadSelection ? Target(null) : listPointed;
         var wanted = !GamepadSelection && pointerOver && mapFocus.Shown != 0
             ? mapFocus.Shown : AethernetMapLayout.Wanted(RestingMap(), target);
+        if (mapFocus.Shown == 0 && view.Current is { HousingAethernetId: not 0 } current)
+            wanted = current.MapId;
         var shown = mapFocus.Update(wanted, now);
         MapShown = shown;
         if (shown != viewFor) {
@@ -275,6 +277,9 @@ public sealed partial class AethernetPanel {
 
         var scales = AethernetMapLayout.ScaleMarkers(context.Config, size, s);
         var destinationScale = scales.ForStyle(MarkerVisual.UseFlatIcons);
+        if (context.Config.Markers.ScaleWithZoom)
+            destinationScale = AethernetMapLayout.ScaleDestinationMarkers(destinationScale, size, s,
+                (defaultCrop.Z - defaultCrop.X) / (crop.Z - crop.X));
         var kept = 0;
         for (var i = 0; i < mapMarkers.Count; i++) {
             var marker = mapMarkers[i];
@@ -339,6 +344,7 @@ public sealed partial class AethernetPanel {
         DrawUsualLabel(list, context, MapBounds, s);
         if (resetBounds.Z > resetBounds.X)
             DrawResetButton(list, context, resetBounds, overReset, overReset && resetPressed && held, s);
+        DrawGamepadMapHint(list, min, max, resetBounds, s);
         list.PopClipRect();
         list.AddRect(min, max, ImGui.GetColorU32(GamepadMap ? GratisTheme.Crystal : GratisTheme.Border),
             rounding, ImDrawFlags.None, s);

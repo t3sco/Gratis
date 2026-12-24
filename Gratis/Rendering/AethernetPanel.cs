@@ -163,6 +163,7 @@ public sealed partial class AethernetPanel {
         messageAt = double.NegativeInfinity;
         rows.Clear();
         ResetMap();
+        housingPointerEngaged = false;
         GuideId = guideScrolledFor = 0;
         guideTipRow = null;
         guideScrollTries = 0;
@@ -314,8 +315,12 @@ public sealed partial class AethernetPanel {
         }
         if (next < 0 || markersOnly && !HasMapMarker(view.Choosable[next]))
             return;
+        SelectByNavigation(next);
+    }
+
+    private void SelectByNavigation(int index) {
         hasSelection = selectedByArrow = scrollToSelected = true;
-        selectedId = view.Choosable[next].Entry.DestinationId;
+        selectedId = view.Choosable[index].Entry.DestinationId;
     }
 
     private void UpdateHighlight(AethernetEntry? candidate, double now) {

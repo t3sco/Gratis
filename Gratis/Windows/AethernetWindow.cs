@@ -117,8 +117,9 @@ public sealed class AethernetWindow : Window {
             Panel.Draw(System.SystemConfig, now);
             return;
         }
+        var focused = ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows);
         if (!Service.Framework.IsInFrameworkUpdateThread || !CanUsePluginGamepad()
-            || !ImGui.IsWindowFocused(ImGuiFocusedFlags.RootAndChildWindows)
+            || !gamepadStarted && !focused
             || gamepadStarted && (GamepadStatus(opening) != AethernetGamepadStatus.Ready
                 || !captureContext.Equals(ImGui.GetCurrentContext()))) {
             gamepadStarted = true;
@@ -152,8 +153,14 @@ public sealed class AethernetWindow : Window {
         }
         if (!game.GamepadInputSuspended)
             return;
-        var input = ReadGamepad();
-        Panel.DrawGamepad(System.SystemConfig, now, input);
+        if (focused) {
+            Panel.DrawGamepad(System.SystemConfig, now, ReadGamepad());
+        }
+        else {
+            // Keep native handback tied to capture availability and re-arm pad edges after focus returns.
+            padInput.Reset();
+            Panel.Draw(System.SystemConfig, now);
+        }
         if (Panel.IsDismissed || !game.Open || opening != game.Opening || Gamepad.EnableGamepadNav)
             ReleaseGamepad();
         else
