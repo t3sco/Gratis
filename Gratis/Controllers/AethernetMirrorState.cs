@@ -11,6 +11,12 @@ public readonly record struct AethernetChooseContext(bool FrameworkThread = true
     bool PvP = false, bool BetweenAreas = false, bool GamepadReady = true, bool Eligible = true,
     bool CanPresent = true, bool NativeOpen = true);
 
+internal readonly record struct HousingAethernetSelection(AethernetSnapshot Snapshot, AethernetEntry Entry,
+    bool Gamepad, int NativeSelected, double ExpiresAt) {
+    internal bool Matches(AethernetSnapshot snapshot, AethernetEntry entry, bool gamepad, double now) =>
+        ReferenceEquals(Snapshot, snapshot) && Entry == entry && Gamepad == gamepad && now <= ExpiresAt;
+}
+
 public static class AethernetNativeClick {
     public static void Send(int index, Func<bool> sameOpening, Action<int, uint> fire) {
         if (index < 0 || index >= AethernetMirrorState.MaximumEntries)

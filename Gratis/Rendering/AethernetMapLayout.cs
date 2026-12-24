@@ -12,7 +12,8 @@ public static class AethernetMapLayout {
     public const float Padding = .16f;
     public const float MinMargin = .035f;
     public const float MinSpan = .22f;
-    public const float ShardSize = 22, MainSize = 28, HitSlack = 5;
+    public const float HitSlack = 5;
+    private const float MarkerCapBase = 28;
     public const double SwitchDwell = .12;
 
     public static float PaneWidth(float content, float column, float scale) {
@@ -85,15 +86,12 @@ public static class AethernetMapLayout {
         return (ToScreen(uv0, crop, min, size), ToScreen(uv1, crop, min, size), uv0, uv1);
     }
 
-    public static float MarkerSize(bool main) => main ? MainSize : ShardSize;
-
     internal readonly record struct MarkerScales(float Game, float Flat, float Player) {
         public float ForStyle(bool flat) => flat ? Flat : Game;
     }
 
     internal static MarkerScales ScaleMarkers(MapDrawingConfig config, Vector2 paneSize, float uiScale) {
-        // Limit the largest crystal to a quarter of the short side and preserve the size ratios between pins.
-        var max = Math.Clamp(MathF.Min(paneSize.X, paneSize.Y) / (4 * MainSize * uiScale), 0, 2.5f);
+        var max = MaximumMarkerScale(paneSize, uiScale);
         var min = MathF.Min(.6f, max);
         float PixelsPerUnit(float ratio) => Math.Clamp(float.IsNaN(ratio) ? 1 : ratio, min, max) * uiScale;
 
@@ -101,6 +99,27 @@ public static class AethernetMapLayout {
             PixelsPerUnit(MarkerVisual.FlatBaseSize(config) / MapDrawingConfig.DefaultFlatMarkerSize),
             PixelsPerUnit(config.PlayerIconScale / MapDrawingConfig.DefaultPlayerIconScale));
     }
+
+    internal static float DestinationZoom(MarkerSettings settings, float defaultSpan, float span) {
+        if (!settings.ScaleWithZoom)
+            return 1;
+        var ratio = defaultSpan / span;
+        // The pane uses relative zoom. Allow it to scale by default and honor explicit profile bounds.
+        return settings.MinimumScale == 1 && settings.MaximumScale == 1
+            ? ViewportMath.SymbolScale(ratio) : MarkerVisual.ZoomScale(settings, ratio);
+    }
+
+    internal static Vector2 LimitDestinationSize(Vector2 size, Vector2 paneSize, float uiScale, float footprintRatio = 1) {
+        var footprint = MathF.Max(size.X, size.Y) * footprintRatio;
+        if (!float.IsFinite(footprint) || footprint <= 0)
+            return Vector2.Zero;
+        var max = MaximumMarkerScale(paneSize, uiScale) * MarkerCapBase * uiScale;
+        return size * MathF.Min(1, max / footprint);
+    }
+
+    // Keep the largest crystal within a quarter of the short side without changing the pin size ratios.
+    private static float MaximumMarkerScale(Vector2 paneSize, float uiScale) =>
+        Math.Clamp(MathF.Min(paneSize.X, paneSize.Y) / (4 * MarkerCapBase * uiScale), 0, 2.5f);
 
     public static int HitTest(ReadOnlySpan<Vector2> centres, ReadOnlySpan<float> sizes, Vector2 point, float scale) {
         var best = -1;

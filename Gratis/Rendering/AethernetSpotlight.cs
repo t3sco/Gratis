@@ -18,10 +18,10 @@ public sealed class AethernetSpotlight {
             Release(frame, now);
             return;
         }
-        if (active == entry.AetheryteId)
+        if (active == entry.DestinationId)
             return;
         if (RequestFor(entry) is { } request && frame.BeginSpotlight(request)) {
-            active = entry.AetheryteId;
+            active = entry.DestinationId;
             target = request.Target;
             return;
         }

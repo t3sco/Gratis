@@ -14,11 +14,13 @@ public static class MarkerVisual {
     internal static float FlatBaseSize(MapDrawingConfig config) =>
         config.FlatMarkerSize * (config.IconScale / MapDrawingConfig.DefaultIconScale);
 
+    internal static float FlatSymbolSize(MapDrawingConfig config, float uiScale, float scale, bool priority) =>
+        FlatBaseSize(config) * uiScale * scale * (priority ? 1.18f : 1);
+
     internal static (float Size, Vector2 Extent, Vector2 HitHalf) FlatGeometry(MarkerInfo marker) {
         var context = MapDrawContext.Current;
         var priority = MarkerVisibility.IsPriority(marker);
-        var size = FlatBaseSize(context.Config)
-            * context.GlobalScale * Scale(marker) * (priority ? 1.18f : 1);
+        var size = FlatSymbolSize(context.Config, context.GlobalScale, Scale(marker), priority);
         var extent = size * .6f + 3 * context.GlobalScale;
         return (size, new Vector2(extent), new Vector2(MathF.Max(extent, (priority ? 12 : 8) * context.GlobalScale)));
     }
@@ -26,16 +28,18 @@ public static class MarkerVisual {
     public static float Scale(MarkerInfo marker) {
         var context = MapDrawContext.Current;
         var config = context.Config;
-        var settings = config.Markers;
         if (!config.IsGratis)
             return config.ScaleWithZoom ? marker.Scale : 1;
         var spotlight = context.Spotlight;
         var lensScale = context.Visibility.Visual(marker).Y;
-        var zoomScale = settings.ScaleWithZoom
-            ? Math.Clamp(marker.Scale, Math.Clamp(settings.MinimumScale, .1f, 3),
-                Math.Clamp(settings.MaximumScale, Math.Clamp(settings.MinimumScale, .1f, 3), 3))
-            : 1;
-        return lensScale * ViewportMath.SymbolScale(zoomScale) * (spotlight?.MarkerBreath(marker) ?? 1);
+        return lensScale * ZoomScale(config.Markers, marker.Scale) * (spotlight?.MarkerBreath(marker) ?? 1);
+    }
+
+    internal static float ZoomScale(MarkerSettings settings, float scale) {
+        if (!settings.ScaleWithZoom)
+            return 1;
+        var min = Math.Clamp(settings.MinimumScale, .1f, 3);
+        return ViewportMath.SymbolScale(Math.Clamp(scale, min, Math.Clamp(settings.MaximumScale, min, 3)));
     }
 
     public static float Opacity {
