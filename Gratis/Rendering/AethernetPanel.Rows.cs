@@ -84,7 +84,14 @@ public sealed partial class AethernetPanel {
             suppressChoice = true;
         }
         if (fullMap && Map is { } mapOnly) {
-            DrawMapPane(list, mapOnly, top, new(content, height), s, now);
+            // Reserve the footer before handling map input so a message never moves a destination.
+            var mapHeight = MathF.Max(1, height - StripSpace * s);
+            DrawMapPane(list, mapOnly, top, new(content, mapHeight), s, now);
+            var mapStrip = StripText(now);
+            if (mapStrip.Length > 0) {
+                ImGui.SetCursorScreenPos(top + new Vector2(0, mapHeight));
+                DrawStrip(list, mapStrip, content, s);
+            }
             UpdateHighlight(Target(null), now);
             return;
         }
