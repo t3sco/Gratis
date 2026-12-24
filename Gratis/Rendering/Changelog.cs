@@ -27,6 +27,17 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
+        new ChangelogRelease("0.1.4.4", "24 Dec 2026", "Aethernet on controller and a tidier quest log", [
+            new(ChangeKind.New, [
+                "Use a controller to browse and select stops in the Gratis Aethernet window.",
+                "Pin accepted quests to the top of the Gratis Quest Log or move them to a dimmed Hidden section. Choices are saved per character.",
+                "Open an accepted quest in the game's Journal to change its Duty List priority or visibility."]),
+            new(ChangeKind.Improved, [
+                "Click a visible region on the world map to open its map. Dragging still pans the map.",
+                "Aethernet previews follow the main map's marker size settings."]),
+            new(ChangeKind.Fixed, [
+                "Japanese names display correctly in modern hover cards."]),
+        ]),
         new ChangelogRelease("0.1.4.2", "19 Dec 2026", "Aethernet, clearer travel, and steadier maps", [
             new(ChangeKind.New, [
                 "Gratis Aethernet adds stop search, shortcuts and guided trips. {setting:UseAethernetWindow}",
