@@ -5,6 +5,7 @@ using System.Linq;
 using Dalamud.Game.Addon.Lifecycle;
 using Dalamud.Game.Addon.Lifecycle.AddonArgTypes;
 using Dalamud.Game.ClientState.Conditions;
+using Dalamud.Game.ClientState.Objects.Enums;
 using Dalamud.IoC;
 using Dalamud.Plugin.Services;
 using FFXIVClientStructs.FFXIV.Client.Game.UI;
@@ -30,6 +31,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private readonly HousingAethernetList housing = new();
     private readonly CommandHandler resetCommand, diagnosticsCommand;
     [PluginService] private IChatGui ChatGui { get; set; } = null!;
+    [PluginService] private ITargetManager TargetManager { get; set; } = null!;
     private nint liveAddon, shiftedAddon, blockedGamepadAddon;
     private long opening;
     private bool disposed, nativeWasVisible, padClosing;
@@ -55,6 +57,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         || Service.Condition[ConditionFlag.BetweenAreas51];
     internal static bool GamepadMode => UIModule.Instance() is var module && module != null && module->IsPadModeEnabled();
     private bool Enabled => !disposed && enabled() && System.SystemConfig.IsGratis && Service.ClientState.IsLoggedIn;
+    private static bool CosmicTerritory => CosmicAethernetList.IsKnownTerritory(Service.ClientState.TerritoryType);
 
     internal AethernetGame(Func<bool> enabled, Func<bool> canPresent, Func<IEnumerable<PlaceEntry>> places,
         Func<long, AethernetGamepadStatus> gamepadStatus, global::System.Action releaseGamepad) {
@@ -110,12 +113,33 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void PrintDiagnostics() {
+        if (disposed) return;
+        if (!Service.Framework.IsInFrameworkUpdateThread) {
+            _ = Service.Framework.RunOnFrameworkThread(PrintDiagnostics);
+            return;
+        }
         var area = Service.GameGui.GetAddonByName<AtkUnitBase>("AreaMap");
         var select = Service.GameGui.GetAddonByName<AtkUnitBase>("SelectString");
         ChatGui.Print($"[Gratis] Aethernet trace 2 opening={opening} mirror={Open} closing={state.SuppressingClose} "
             + $"TelepotTown={NativeEvidence(Native())} AreaMap={area != null && area->IsVisible} "
             + $"SelectString={select != null && select->IsVisible}");
         if (lifecycleTrace.Count != 0) ChatGui.Print("[Gratis] " + string.Join(" | ", lifecycleTrace));
+        if (!CosmicTerritory || !Service.ClientState.IsLoggedIn || BetweenAreas) return;
+        try {
+            foreach (var line in CosmicAethernetList.Diagnose(ReadCosmicProbe)) ChatGui.Print("[Gratis] " + line);
+            var confirmation = Service.GameGui.GetAddonByName<AtkUnitBase>("SelectYesno");
+            ChatGui.Print($"[Gratis] Cosmic SelectYesno={confirmation != null && confirmation->IsVisible}");
+        }
+        catch (Exception error) {
+            Service.Log.Debug(error, "Cosmic Aethernet diagnostics unavailable");
+            ChatGui.Print($"[Gratis] {CosmicAethernetList.NativeControls}");
+        }
+    }
+
+    private CosmicAethernetList.Probe ReadCosmicProbe() {
+        var target = TargetManager.Target;
+        var source = target?.ObjectKind == ObjectKind.EventObj ? target.BaseId : 0;
+        return new((nint)Live(), opening, source);
     }
 
     private AddonTeleportTown* Live() {
@@ -243,6 +267,10 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             nativeWasVisible = true;
         else if (nativeWasVisible) {
             FinishClosing(addon);
+            return;
+        }
+        if (CosmicTerritory) {
+            ReleaseCosmic(addon);
             return;
         }
         if (state.SuppressingClose) {
@@ -461,6 +489,10 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
         if (!Service.Framework.IsInFrameworkUpdateThread) return "Aethernet actions require the game thread";
         try {
             var addon = Live();
+            if (CosmicTerritory) {
+                ReleaseCosmic(addon);
+                return CosmicAethernetList.NativeControls;
+            }
             if (addon != null) Refresh(addon, false);
             var context = new AethernetChooseContext(Enabled: Enabled, PvP: Service.ClientState.IsPvP,
                 BetweenAreas: BetweenAreas, GamepadReady: !GamepadMode || OwnsGamepadInput(addon),
@@ -601,7 +633,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     private bool CanDispatch(AddonTeleportTown* addon, long generation, bool pad, AethernetSnapshot snapshot,
         int index, AgentTelepotTownData.AetheryteEntry expected) {
         if (opening != generation || addon == null || addon != Live() || !state.NativeOpen || !state.Open
-            || !state.Pending || state.Released || BetweenAreas || !Enabled || Service.ClientState.IsPvP
+            || !state.Pending || state.Released || CosmicTerritory || BetweenAreas || !Enabled || Service.ClientState.IsPvP
             || !canPresent() || !addon->IsVisible || !addon->IsReady || pad != GamepadMode
             || pad && !OwnsGamepadInput(addon))
             return false;
@@ -623,6 +655,10 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
     }
 
     private void Apply(AethernetMirrorAction action, AddonTeleportTown* addon) {
+        if (action == AethernetMirrorAction.PushOffscreen && CosmicTerritory) {
+            ReleaseCosmic(addon);
+            return;
+        }
         if (action == AethernetMirrorAction.PushOffscreen && state.SuppressingClose
             && (padClosing || blockedGamepadAddon != 0 || GamepadMode)) {
             // Closing or entering travel gives the native window back with both position and input restored.
@@ -635,6 +671,16 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             addon->RootNode->SetPositionFloat(-9001, -9001);
             shiftedAddon = (nint)addon;
         }
+    }
+
+    private void ReleaseCosmic(AddonTeleportTown* addon) {
+        if (state.Released && shiftedAddon == 0 && blockedGamepadAddon == 0 && !state.SuppressingClose) return;
+        closeRequestedAt = 0;
+        housingSelection = null;
+        housingScrolled = null;
+        state.Restore(CosmicAethernetList.NativeControls);
+        RestorePosition(addon);
+        releaseGamepad();
     }
 
     private bool TrySuspendNativeGamepad(AddonTeleportTown* addon) {
@@ -677,7 +723,7 @@ public sealed unsafe class AethernetGame : IAethernetSource, IAethernetTravel, I
             });
             return;
         }
-        if (disposed || state.Released || !state.NativeOpen) return;
+        if (disposed || CosmicTerritory || state.Released || !state.NativeOpen) return;
         var addon = Live();
         if (addon == null || !state.Open && shiftedAddon != (nint)addon) return;
         try {
