@@ -16,7 +16,8 @@ public unsafe class MapContextMenu {
 
     public void Draw(Vector2 mapDrawOffset) {
         using var style = System.SystemConfig.IsGratis ? Rendering.PopupSurface.Push(Rendering.PopupFaces.Chrome) : (Rendering.PopupSurface.Scope?)null;
-        using var contextMenu = ImRaii.ContextPopup("Gratis_Context_Menu");
+        using var contextMenu = System.SystemConfig.IsGratis
+            ? ImRaii.Popup("Gratis_Context_Menu") : ImRaii.ContextPopup("Gratis_Context_Menu");
 
         if (!contextMenu)
             return;

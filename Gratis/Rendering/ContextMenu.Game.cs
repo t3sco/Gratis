@@ -62,19 +62,29 @@ internal sealed unsafe class GameContextMenuActions : IContextMenuActions {
         if (agent == null || !Service.ClientState.IsLoggedIn || Service.ObjectTable.LocalPlayer == null)
             return false;
         var previous = CurrentFlag;
-        if (agent->FlagMarkerCount != 0 && previous == null)
+        var previousCount = agent->FlagMarkerCount;
+        if (previousCount != 0 && previous == null)
             return false;
-        var oldIcon = previous == null ? 0 : agent->FlagMapMarkers[0].MapMarker.IconId;
+        var previousMarker = agent->FlagMapMarkers[0];
         agent->FlagMarkerCount = 0;
         if (icon is { } id)
             agent->SetFlagMapMarker(expected.Territory, expected.Map, expected.World.X, expected.World.Y, id);
         else
             agent->SetFlagMapMarker(expected.Territory, expected.Map, expected.World.X, expected.World.Y);
-        return ContextMenu.VerifyFlag(expected, CurrentFlag, previous, original => {
-            var current = Agent;
-            if (current != null && current->FlagMarkerCount == 0)
-                    System.FlagController.RestoreFlag(current, original, oldIcon);
+        var placed = ContextMenu.VerifyFlag(expected, CurrentFlag, previous, original => {
+            agent->FlagMarkerCount = 0;
+            var previousIcon = previousMarker.MapMarker.IconId;
+            System.FlagController.RestoreFlag(agent, original, previousIcon);
+            if (agent->FlagMarkerCount != previousCount || CurrentFlag != original
+                || agent->FlagMapMarkers[0].MapMarker.IconId != previousIcon) {
+                // The native setter can reject restoration as well as placement.
+                agent->FlagMapMarkers[0] = previousMarker;
+                agent->FlagMarkerCount = previousCount;
+            }
         });
+        if (!placed && previous == null)
+            agent->FlagMarkerCount = 0;
+        return placed;
     }
 
     public ArrivalFlag? CurrentFlag => Agent == null || Agent->FlagMarkerCount == 0

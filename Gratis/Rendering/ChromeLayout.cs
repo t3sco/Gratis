@@ -114,6 +114,14 @@ public static class ChromeLayout {
     internal static bool IsPointerOver(Vector4 bounds) => bounds.Z > bounds.X && bounds.W > bounds.Y
         && ImGui.IsMouseHoveringRect(new(bounds.X, bounds.Y), new(bounds.Z, bounds.W), false);
 
+    internal static bool IsPointerOverChrome() {
+        Begin();
+        foreach (var item in occupied)
+            if (IsPointerOver(item.Bounds))
+                return true;
+        return false;
+    }
+
     public static Vector4 Resolve(Vector2 min, Vector2 max, Vector2 size, ChromeAnchor anchor,
         IReadOnlyList<Vector4> obstacles, float gap) {
         if (size.X <= 0 || size.Y <= 0 || size.X > max.X - min.X + .01f || size.Y > max.Y - min.Y + .01f)

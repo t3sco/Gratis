@@ -44,12 +44,14 @@ public static partial class DrawHelpers {
     }
 
     private static void ProcessInteractions(MarkerInfo marker, bool clickOnRelease = false) {
-        if (MapDrawContext.Current.Config is { IsGratis: true, GratisContextMenu: true }) {
-            MapDrawContext.Current.ContextMenu.Observe(marker);
+        var context = MapDrawContext.Current;
+        if (context.Config is { IsGratis: true, GratisContextMenu: true }) {
+            context.ContextMenu.Observe(marker);
             if (ImGui.IsItemClicked(ImGuiMouseButton.Right))
                 return;
         }
-        if (marker is { OnRightClicked: { } rightClickAction } && ImGui.IsItemClicked(ImGuiMouseButton.Right)) {
+        if (!context.ContextMenu.FlagShortcutPressed && marker is { OnRightClicked: { } rightClickAction }
+            && ImGui.IsItemClicked(ImGuiMouseButton.Right)) {
             rightClickAction.Invoke();
         }
 

@@ -151,7 +151,7 @@ public sealed partial class MeasureTool : IContextMenuMeasure {
             began = true;
         }
         else if (!blocked && Active && !Dragging && !awaitingEnd && overMap
-            && ImGui.IsMouseClicked(ImGuiMouseButton.Right) && onRuler) {
+            && !context.ContextMenu.FlagShortcutPressed && ImGui.IsMouseClicked(ImGuiMouseButton.Right) && onRuler) {
             LastCopy = FormattableString.Invariant($"{Distance:0.0}y");
             context.ContextMenu.WriteClipboard(LastCopy);
             if (ChipMin != ChipMax)

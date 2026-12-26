@@ -36,12 +36,24 @@ public sealed partial class ContextMenu {
     private IReadOnlyList<ContextMenuItem> current = [];
 
     internal static bool VerifyFlag(ArrivalFlag expected, ArrivalFlag? actual, ArrivalFlag? previous, Action<ArrivalFlag> restore) {
-        if (actual is { } placed)
-            return placed.Territory == expected.Territory && placed.Map == expected.Map
-                && MathF.Abs(placed.World.X - expected.World.X) <= .01f && MathF.Abs(placed.World.Y - expected.World.Y) <= .01f;
+        if (actual is { } placed && placed.Territory == expected.Territory && placed.Map == expected.Map
+            && MathF.Abs(placed.World.X - expected.World.X) <= .01f && MathF.Abs(placed.World.Y - expected.World.Y) <= .01f)
+            return true;
         if (previous is { } original)
             restore(original);
         return false;
+    }
+
+    internal void PlaceFlagInChat(uint mapId, Vector2 world) => PlaceFlag(mapId, world, () => {
+        if (Actions?.TryInsertFlagLink() != true)
+            Notify("Flag placed. Chat input unavailable.");
+    });
+
+    private void PlaceFlag(uint mapId, Vector2 world, Action? afterPlacement) {
+        if (Actions?.TrySetFlag(mapId, world) != true)
+            Notify("Flag not placed");
+        else
+            afterPlacement?.Invoke();
     }
 
     private void Build(IMapWindowHost host) {
@@ -58,20 +70,17 @@ public sealed partial class ContextMenu {
             Notify("Flag changed. Try again.");
             return false;
         }
-        void PlaceFlag(Action? afterPlacement = null) {
-            if (!FlagUnchanged()) return;
-            if (actions?.TrySetFlag(map, World) != true)
-                Notify("Flag not placed");
-            else
-                afterPlacement?.Invoke();
+        void PlaceMenuFlag(Action? afterPlacement = null) {
+            if (FlagUnchanged())
+                PlaceFlag(map, World, afterPlacement);
         }
         void AddFlagPlacementActions() {
             if (actions == null) return;
-            Add("Set flag here", GratisIcons.Flag, () => PlaceFlag());
-            Add("Flag here and insert link in chat", GratisIcons.MessageSquare, () => PlaceFlag(() => {
-                if (!actions.TryInsertFlagLink())
-                    Notify("Flag placed. Chat input unavailable.");
-            }));
+            Add("Set flag here", GratisIcons.Flag, () => PlaceMenuFlag());
+            Add("Flag here and insert link in chat", GratisIcons.MessageSquare, () => {
+                if (FlagUnchanged())
+                    PlaceFlagInChat(map, World);
+            });
         }
         void UseFlag(bool share) {
             if (!FlagUnchanged() || actions == null || flag == null) return;
@@ -123,7 +132,7 @@ public sealed partial class ContextMenu {
                 Add("Add pin here", GratisIcons.MapPin, () => pins.Edit(host.Renderer.ViewedMapId, World));
             Add("Copy coordinates", GratisIcons.Copy, CopyCoordinates);
             if (actions != null)
-                Add("Flag here and copy link", GratisIcons.MessageSquare, () => PlaceFlag(CopyFlagLink));
+                Add("Flag here and copy link", GratisIcons.MessageSquare, () => PlaceMenuFlag(CopyFlagLink));
             if (host.Config.TravelActions && MapDrawContext.Current.Assistance is { } assistance) {
                 Add("Show nearest aetheryte", GratisIcons.Compass, () => {
                     Spotlight();
