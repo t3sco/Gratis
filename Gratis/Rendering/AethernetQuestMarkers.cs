@@ -4,7 +4,8 @@ using System.Numerics;
 
 namespace Gratis.Rendering;
 
-public readonly record struct QuestRecord(uint DataId, Vector2 World, uint Icon, float Radius, bool Objective, int Key);
+public readonly record struct QuestRecord(uint DataId, Vector2 World, uint Icon, float Radius, bool Objective, int Key,
+    bool HasQuestObjective = false);
 
 public static class AethernetQuestMarkers {
     public const uint AreaOnlyIcon = 60493;
@@ -29,6 +30,7 @@ public static class AethernetQuestMarkers {
                 Icon = HasIcon(group.Icon) || !HasIcon(record.Icon) ? group.Icon : record.Icon,
                 Radius = MathF.Max(group.Radius, record.Radius),
                 Objective = group.Objective || record.Objective,
+                HasQuestObjective = group.HasQuestObjective || record.HasQuestObjective,
             };
         }
         records.RemoveRange(kept, records.Count - kept);
@@ -45,7 +47,7 @@ public static class AethernetQuestMarkers {
             if (AethernetMapLayout.Uv(record.World, info) is not { } uv)
                 continue;
             into.Add(new(uv, HasIcon(record.Icon) ? record.Icon : AreaOnlyIcon, UsualKind.Quest, Key: record.Key,
-                Objective: record.Objective, Radius: radius));
+                Objective: record.Objective, Radius: radius, HasQuestObjective: record.HasQuestObjective));
         }
     }
 

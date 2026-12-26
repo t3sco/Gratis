@@ -18,7 +18,7 @@ public sealed unsafe class AethernetQuestSource {
                 continue;
             var quest = marker.ObjectiveId != 0;
             records.Add(new(marker.DataId, marker.Position.AsMapVector(), marker.IconId, quest ? marker.Radius : 0,
-                quest && MarkerRelevance.IsActive(marker.ObjectiveId), i));
+                quest && MarkerRelevance.IsActive(marker.ObjectiveId), i, HasQuestObjective: quest));
         }
         AethernetQuestMarkers.Group(records);
         AethernetQuestMarkers.Append(records, info, into);
@@ -35,7 +35,7 @@ public sealed unsafe class AethernetQuestSource {
                 var objective = marker.ObjectiveId != 0 ? marker.ObjectiveId : quest.ObjectiveId;
                 if (objective != 0 && marker.MapId == mapId && (marker.Flags & 1) == 0)
                     records.Add(new(marker.DataId, marker.Position.AsMapVector(), marker.IconId, marker.Radius,
-                        MarkerRelevance.IsActive(objective), ordinal));
+                        MarkerRelevance.IsActive(objective), ordinal, HasQuestObjective: true));
                 ordinal++;
             }
         }
