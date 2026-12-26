@@ -22,11 +22,13 @@ public sealed partial class ContextMenu {
     private readonly List<MenuRowCache> rowCache = [];
     public bool IsOpen { get; private set; }
     public bool CapturesInput { get; private set; }
+    internal bool FlagShortcutPressed { get; private set; }
     public Vector2 Min { get; private set; }
     public Vector2 Max { get; private set; }
     public Dictionary<string, Vector2> Rows { get; } = [];
     public int Selected => selected;
     public void Prepare(MapDrawingConfig config) {
+        FlagShortcutPressed = config.IsGratis && ImGui.GetIO().KeyCtrl && ImGui.IsMouseClicked(ImGuiMouseButton.Right);
         swallowEscape &= ImGui.IsKeyDown(ImGuiKey.Escape);
         CapturesInput = (IsOpen || swallowEscape) && config.IsGratis && config.GratisContextMenu;
         if (CapturesInput)
@@ -36,7 +38,7 @@ public sealed partial class ContextMenu {
     }
 
     public void Observe(MarkerInfo marker) {
-        if (!IsOpen && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) {
+        if (!FlagShortcutPressed && !IsOpen && ImGui.IsItemHovered() && ImGui.IsMouseClicked(ImGuiMouseButton.Right)) {
             candidate = marker;
             candidateFrame = ImGui.GetFrameCount();
         }
@@ -86,7 +88,7 @@ public sealed partial class ContextMenu {
         Rows.Clear();
         if (!host.Config.IsGratis)
             return;
-        if (host.Config.GratisContextMenu && host.Renderer.ViewportReady && !IsOpen && !LensDrawing.InputActive
+        if (!FlagShortcutPressed && host.Config.GratisContextMenu && host.Renderer.ViewportReady && !IsOpen && !LensDrawing.InputActive
             && !(host.Config.QuickFilterBar && FilterBarDrawing.InputActive)
             && !MapDrawContext.Current.WindowMoveInputBlocked
             && ImGui.IsWindowHovered(ImGuiHoveredFlags.AllowWhenBlockedByActiveItem)

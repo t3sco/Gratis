@@ -79,6 +79,7 @@ public sealed partial class MapWindowFrame {
         MapDrawContext.Current.ZoneAreas.BeginFrame();
         MapDrawContext.Current.ContextMenu.Measure ??= MapDrawContext.Current.Measure;
         MapDrawContext.Current.Assistance?.Prepare(host);
+        var paletteWasOpen = host.Palette?.IsOpen == true;
         host.Palette?.Prepare(host.Config, ImGui.IsWindowFocused(ImGuiFocusedFlags.ChildWindows));
         var paletteInput = host.Palette?.CapturesInput == true;
         MapDrawContext.Current.QuickSetup.Prepare(host);
@@ -86,6 +87,8 @@ public sealed partial class MapWindowFrame {
             || MapDrawContext.Current.Fates.InputActive || MapDrawContext.Current.SharedFates.InputActive)
             || MapDrawContext.Current.QuickSetup.InputActive;
         MapDrawContext.Current.ContextMenu.Prepare(host.Config);
+        var flagShortcut = MapDrawContext.Current.ContextMenu.FlagShortcutPressed;
+        var flagShortcutBlocked = flagShortcut && (paletteWasOpen || PopupOpen());
         var assistanceInput = MapDrawContext.Current.Assistance?.BlocksMapInput(isDragStarted) == true
             || MapDrawContext.Current.ContextMenu.CapturesInput;
         var filterInput = host.Config.IsGratis && !MoveHandle.Dragging && FilterBarDrawing.PointerOver;
@@ -203,17 +206,20 @@ public sealed partial class MapWindowFrame {
             MapDrawContext.Current.QuestLog.Draw(host);
             MapDrawContext.Current.Fates.Draw(host);
             MapDrawContext.Current.SharedFates.Draw(host);
+            var mapInputBlocked = !host.Config.IsGratis || measureGesture
+                || MapDrawContext.Current.WindowMoveInputBlocked || MapDrawContext.Current.Measure.InputActive
+                || MapDrawContext.Current.Assistance?.InputActive == true || MapDrawContext.Current.EdgePointers.InputActive
+                || FilterBarDrawing.InputActive || LocationMenuDrawing.InputActive || CoordinateCopy.InputActive
+                || (HoveredFlags & (HoverFlags.Toolbar | HoverFlags.CoordinateBar)) != 0
+                || !host.Config.LockWindow && host.Config.EnableShiftDragMove && ImGui.GetIO().KeyShift;
             if (host.Config.IsGratis)
-                DrawHelpers.ProcessZoneAreaInteraction(host.Renderer.ViewIdentity, measureGesture
-                    || MapDrawContext.Current.WindowMoveInputBlocked || MapDrawContext.Current.Measure.InputActive
-                    || MapDrawContext.Current.Assistance?.InputActive == true || MapDrawContext.Current.EdgePointers.InputActive
-                    || FilterBarDrawing.InputActive || LocationMenuDrawing.InputActive || CoordinateCopy.InputActive
-                    || (HoveredFlags & (HoverFlags.Toolbar | HoverFlags.CoordinateBar)) != 0
-                    || !host.Config.LockWindow && host.Config.EnableShiftDragMove && ImGui.GetIO().KeyShift);
+                DrawHelpers.ProcessZoneAreaInteraction(host.Renderer.ViewIdentity, mapInputBlocked);
             if (!MapDrawContext.Current.Measure.InputActive && !questInput)
                 MapDrawContext.Current.ContextMenu.Draw(host, MapDrawOffset);
             host.Palette?.Draw(host.Config);
             MapDrawContext.Current.QuickSetup.Draw(host);
+            if (flagShortcut && !flagShortcutBlocked && !mapInputBlocked)
+                PlaceFlagShortcut(host);
             DrawGhostHint(host);
             HoverCardDrawing.DrawTail();
             UiMotion.DrawTooltipTail();
@@ -224,6 +230,20 @@ public sealed partial class MapWindowFrame {
         }
 
         ProcessInputs(host, questInput);
+    }
+
+    private static bool PopupOpen() => ImGui.IsPopupOpen("", ImGuiPopupFlags.AnyPopupId | ImGuiPopupFlags.AnyPopupLevel);
+
+    private void PlaceFlagShortcut(IMapWindowHost host) {
+        var context = MapDrawContext.Current;
+        var mouse = ImGui.GetMousePos();
+        if (!host.Renderer.ViewportReady || !HoveredFlags.HasFlag(HoverFlags.MapTexture) || Ghost.ClickThrough
+            || isDragStarted || MoveHandle.BlocksMapInput || host.Palette?.IsOpen == true
+            || context.QuickSetup.InputActive || context.QuickSetup.CapturesKeyboard
+            || PopupOpen() || ImGui.IsAnyItemActive() || !ChromeVisibility.IsMapFrameHovered()
+            || ChromeLayout.IsPointerOverChrome() || context.Measure.HitTest(host, mouse))
+            return;
+        context.ContextMenu.PlaceFlagInChat(host.Renderer.ViewedMapId, host.Renderer.ScreenToWorld(mouse, MapDrawOffset));
     }
 
     private void DrawMapElements(IMapWindowHost host) {
@@ -335,7 +355,8 @@ public sealed partial class MapWindowFrame {
             }
         }
         if (ImGui.IsItemClicked(ImGuiMouseButton.Right)) {
-            ImGui.OpenPopup("Gratis_Context_Menu");
+            if (!MapDrawContext.Current.ContextMenu.FlagShortcutPressed)
+                ImGui.OpenPopup("Gratis_Context_Menu");
         }
         else {
             if (HoveredFlags.Any()) {
