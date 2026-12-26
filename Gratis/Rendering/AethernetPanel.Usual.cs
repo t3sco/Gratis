@@ -65,13 +65,12 @@ public sealed partial class AethernetPanel {
         }
         probe.IconFamily = marker.Family;
         probe.IconId = marker.Icon;
-        probe.IconId = DrawHelpers.RemapIcon(probe);
         return probe;
     }
 
     private void DrawUsual(ImDrawListPtr list, MapDrawContext context, IAethernetMapSource map, uint shown, Vector4 crop,
-        Vector2 min, Vector2 size, float s, AethernetMapLayout.MarkerScales scales, bool pointerOver, Vector2 pointer,
-        bool aethernetHit) {
+        Vector2 min, Vector2 size, float s, AethernetMapLayout.MarkerScales scales, float markerZoom, bool pointerOver,
+        Vector2 pointer, bool aethernetHit) {
         ClearUsual();
         usualCentres.Clear();
         usualSizes.Clear();
@@ -91,18 +90,32 @@ public sealed partial class AethernetPanel {
                 continue;
             if (marker.Kind == UsualKind.Quest && marker.Icon == AethernetQuestMarkers.AreaOnlyIcon)
                 continue;
-            var probe = marker.Kind == UsualKind.Player ? null : Probe(marker);
-            var flat = probe is not null && MarkerVisual.UseFlatMarker(probe);
-            var pixels = UsualSize * (probe is null ? scales.Player : scales.ForStyle(flat));
-            if (probe is null) {
+            float pixels, footprint;
+            if (marker.Kind == UsualKind.Player) {
                 if (!context.Config.ShowPlayerIcon)
                     continue;
+                pixels = UsualSize * scales.Player;
                 DrawPlayerArrow(list, context, centre, marker.Heading, pixels, UsualAlpha * opacity);
+                footprint = pixels;
             }
             else {
+                var probe = Probe(marker);
+                var zoomQuest = marker.Kind == UsualKind.Quest
+                    && (marker.HasQuestObjective || MarkerIcon.Family(probe) == MarkerIconFamily.Quest);
+                probe.IconId = DrawHelpers.RemapIcon(probe);
                 var alpha = MarkerVisual.Alpha(probe) * opacity * UsualAlpha;
                 if (alpha <= .01f)
                     continue;
+                var flat = MarkerVisual.UseFlatMarker(probe);
+                pixels = UsualSize * scales.ForStyle(flat);
+                footprint = pixels;
+                if (zoomQuest) {
+                    var (ratio, outline) = flat ? FlatQuestFootprint(context, probe) : (1f, 0f);
+                    pixels = AethernetMapLayout.LimitMarkerSize(new(pixels * markerZoom), size, s, ratio, outline).X;
+                    if (pixels <= 0)
+                        continue;
+                    footprint = pixels * ratio + outline;
+                }
                 if (flat)
                     FlatMarkerDrawing.Symbol(list, centre, pixels / 2, probe, alpha);
                 else {
@@ -113,9 +126,9 @@ public sealed partial class AethernetPanel {
                         Vector2.Zero, Vector2.One, ImGui.GetColorU32(Vector4.One with { W = alpha }));
                 }
             }
-            usualDrawn.Add(new(marker, centre, pixels));
+            usualDrawn.Add(new(marker, centre, footprint));
             usualCentres.Add(centre);
-            usualSizes.Add(pixels);
+            usualSizes.Add(footprint);
         }
         if (pointerOver && !aethernetHit) {
             var hit = AethernetMapLayout.HitTest(CollectionsMarshal.AsSpan(usualCentres),
@@ -136,12 +149,25 @@ public sealed partial class AethernetPanel {
         usualHoverKey = -1;
     }
 
+    private static (float Ratio, float Outline) FlatQuestFootprint(MapDrawContext context, MarkerInfo probe) {
+        var family = MarkerIcon.Family(probe);
+        if (family is MarkerIconFamily.Neutral or MarkerIconFamily.Hunt)
+            return (.42f, 4 * context.GlobalScale);
+        var outline = 6 * context.GlobalScale;
+        if (context.Config.Markers.IconStyle == MarkerIconStyle.Shapes || family != MarkerIconFamily.Quest)
+            return (1, outline);
+        // The contextual pin and its quest accents extend beyond the nominal radius.
+        MarkerIcon.TryQuest(probe.IconId, out var quest);
+        return (quest.MainScenario ? 1.37f : quest.Feature ? 1.12f : 1.05f, outline);
+    }
+
     private void DrawArea(ImDrawListPtr list, MapDrawContext context, in UsualMarker marker, Vector2 centre, float radius,
         Vector2 min, Vector2 max, float s) {
         if (!float.IsFinite(radius) || radius < 1 || centre.X + radius < min.X || centre.X - radius > max.X
             || centre.Y + radius < min.Y || centre.Y - radius > max.Y)
             return;
         var probe = Probe(marker);
+        probe.IconId = DrawHelpers.RemapIcon(probe);
         if (MarkerVisual.Alpha(probe) <= .01f)
             return;
         var (fill, outline) = AreaCircleColours.Flat(probe, context.Config);

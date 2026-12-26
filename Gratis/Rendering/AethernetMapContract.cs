@@ -23,4 +23,4 @@ public interface IAethernetMapSource {
 public enum UsualKind : byte { Place, Quest, Flag, Player }
 
 public readonly record struct UsualMarker(Vector2 Uv, uint Icon, UsualKind Kind, MarkerIconFamily Family = MarkerIconFamily.Auto,
-    int Key = 0, float Heading = 0, bool Objective = false, float Radius = 0);
+    int Key = 0, float Heading = 0, bool Objective = false, float Radius = 0, bool HasQuestObjective = false);

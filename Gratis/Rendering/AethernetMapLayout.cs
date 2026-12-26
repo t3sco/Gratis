@@ -100,7 +100,7 @@ public static class AethernetMapLayout {
             PixelsPerUnit(config.PlayerIconScale / MapDrawingConfig.DefaultPlayerIconScale));
     }
 
-    internal static float DestinationZoom(MarkerSettings settings, float defaultSpan, float span) {
+    internal static float MarkerZoom(MarkerSettings settings, float defaultSpan, float span) {
         if (!settings.ScaleWithZoom)
             return 1;
         var ratio = defaultSpan / span;
@@ -109,12 +109,13 @@ public static class AethernetMapLayout {
             ? ViewportMath.SymbolScale(ratio) : MarkerVisual.ZoomScale(settings, ratio);
     }
 
-    internal static Vector2 LimitDestinationSize(Vector2 size, Vector2 paneSize, float uiScale, float footprintRatio = 1) {
+    internal static Vector2 LimitMarkerSize(Vector2 size, Vector2 paneSize, float uiScale, float footprintRatio = 1,
+        float outline = 0) {
         var footprint = MathF.Max(size.X, size.Y) * footprintRatio;
         if (!float.IsFinite(footprint) || footprint <= 0)
             return Vector2.Zero;
         var max = MaximumMarkerScale(paneSize, uiScale) * MarkerCapBase * uiScale;
-        return size * MathF.Min(1, max / footprint);
+        return size * Math.Clamp((max - outline) / footprint, 0, 1);
     }
 
     // Keep the largest crystal within a quarter of the short side without changing the pin size ratios.

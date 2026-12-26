@@ -290,12 +290,12 @@ public sealed partial class AethernetPanel {
 
         var scales = AethernetMapLayout.ScaleMarkers(context.Config, size, s);
         var flatDestinations = MarkerVisual.UseFlatIcons;
-        var destinationZoom = AethernetMapLayout.DestinationZoom(context.Config.Markers,
+        var markerZoom = AethernetMapLayout.MarkerZoom(context.Config.Markers,
             defaultCrop.Z - defaultCrop.X, crop.Z - crop.X);
         DestinationSymbol? mainSymbol = null, shardSymbol = null;
         DestinationSymbol Symbol(bool main) => main
-            ? mainSymbol ??= DestinationIcon(context, size, s, destinationZoom, flatDestinations, true)
-            : shardSymbol ??= DestinationIcon(context, size, s, destinationZoom, flatDestinations, false);
+            ? mainSymbol ??= DestinationIcon(context, size, s, markerZoom, flatDestinations, true)
+            : shardSymbol ??= DestinationIcon(context, size, s, markerZoom, flatDestinations, false);
         var kept = 0;
         for (var i = 0; i < mapMarkers.Count; i++) {
             var marker = mapMarkers[i];
@@ -327,8 +327,8 @@ public sealed partial class AethernetPanel {
         }
         if ((hitRow is { Enabled: true } && !Busy) || overReset)
             ImGui.SetMouseCursor(ImGuiMouseCursor.Hand);
-        DrawUsual(list, context, map, shown, crop, min, size, s, scales, pointerOver && !dragging && !overReset, pointer,
-            hit >= 0);
+        DrawUsual(list, context, map, shown, crop, min, size, s, scales, markerZoom,
+            pointerOver && !dragging && !overReset, pointer, hit >= 0);
 
         var lit = (!GamepadSelection ? hitRow?.Entry.DestinationId ?? listPointed?.DestinationId : null)
             ?? (hasSelection && SelectedIndex is >= 0 and var selected ? view.Choosable[selected].Entry.DestinationId : 0);
@@ -408,14 +408,14 @@ public sealed partial class AethernetPanel {
             var texture = context.GetIcon(marker.IconId);
             // Dalamud returns a transparent 4×4 texture while the shared icon loads.
             if (texture.Handle != default && texture.Size.X > 1 && texture.Size.Y > 1 && texture.Size != new Vector2(4)) {
-                var size = AethernetMapLayout.LimitDestinationSize(texture.Size * (context.Config.IconScale * zoom), paneSize, s);
+                var size = AethernetMapLayout.LimitMarkerSize(texture.Size * (context.Config.IconScale * zoom), paneSize, s);
                 return new(texture, size, MathF.Max(size.X, size.Y), null);
             }
         }
         var diameter = MarkerVisual.FlatSymbolSize(context.Config, context.GlobalScale, zoom, priority: true);
         // The contextual hub's outer ring extends beyond the nominal flat symbol diameter.
         var footprintRatio = main && context.Config.Markers.IconStyle != MarkerIconStyle.Shapes ? 1.56f : 1;
-        var flatSize = AethernetMapLayout.LimitDestinationSize(new(diameter), paneSize, s, footprintRatio);
+        var flatSize = AethernetMapLayout.LimitMarkerSize(new(diameter), paneSize, s, footprintRatio);
         return new(default, flatSize, flatSize.X * footprintRatio, marker);
     }
 
