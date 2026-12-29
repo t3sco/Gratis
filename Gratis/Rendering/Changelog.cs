@@ -27,6 +27,36 @@ public static class Changelog {
     private static readonly Dictionary<string, (string Text, string? Setting)> Parsed = new(StringComparer.Ordinal);
 
     public static IReadOnlyList<ChangelogRelease> Releases { get; } = Array.AsReadOnly(new[] {
+        new ChangelogRelease("0.1.4.6", "29 Dec 2026", "Map flags and Aethernet quest icons", [
+            new(ChangeKind.New, [
+                "Ctrl + right-click places a flag and adds its link to the chat draft. Press Enter to send it."]),
+            new(ChangeKind.Improved, [
+                "Added more detail to the Aethernet diagnostic for Cosmic Exploration shards."]),
+            new(ChangeKind.Fixed, [
+                "Quest icons now resize with destination icons when zooming the Aethernet map."]),
+        ]),
+        new ChangelogRelease("0.1.4.5", "24 Dec 2026", "Housing Aethernet and party marker colours", [
+            new(ChangeKind.New, [
+                "Choose a party member marker colour separately from the other-player colour."]),
+            new(ChangeKind.Improved, [
+                "Aethernet destination icons follow the icon size setting and grow as the map zooms.",
+                "Controller hints sit beside the controls they explain."]),
+            new(ChangeKind.Fixed, [
+                "Gratis Aethernet opens at outdoor housing shards in all five districts, including subdivisions.",
+                "Housing maps open on the current stop, and clicking outside keeps the Gratis window open.",
+                "The narrow controller map shows the travel confirmation prompt. Thanks to Aphelionxg for the detailed testing, logs, and follow-up across builds."]),
+        ]),
+        new ChangelogRelease("0.1.4.4", "24 Dec 2026", "Aethernet on controller and a tidier quest log", [
+            new(ChangeKind.New, [
+                "Use a controller to browse and select stops in the Gratis Aethernet window.",
+                "Pin accepted quests to the top of the Gratis Quest Log or move them to a dimmed Hidden section. Choices are saved per character.",
+                "Open an accepted quest in the game's Journal to change its Duty List priority or visibility."]),
+            new(ChangeKind.Improved, [
+                "Click a visible region on the world map to open its map. Dragging still pans the map.",
+                "Aethernet previews follow the main map's marker size settings."]),
+            new(ChangeKind.Fixed, [
+                "Japanese names display correctly in modern hover cards."]),
+        ]),
         new ChangelogRelease("0.1.4.2", "19 Dec 2026", "Aethernet, clearer travel, and steadier maps", [
             new(ChangeKind.New, [
                 "Gratis Aethernet adds stop search, shortcuts and guided trips. {setting:UseAethernetWindow}",
