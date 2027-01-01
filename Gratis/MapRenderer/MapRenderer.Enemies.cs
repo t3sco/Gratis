@@ -18,6 +18,7 @@ namespace Gratis.MapRenderer;
 
 public partial class MapRenderer {
     private readonly EnemyMarkers enemies = new();
+    private readonly HuntRanks huntRanks = new(() => Service.DataManager.GetExcelSheet<TerritoryType>());
     private readonly Dictionary<uint, string> enemyQuests = new();
     private readonly Dictionary<uint, string> enemyQuestTargets = new();
     private readonly Dictionary<ushort, string> enemyFates = new();
@@ -104,7 +105,10 @@ public partial class MapRenderer {
             questName ??= "";
             fateName ??= "";
             var hunting = enemyHunting.Contains(npc.NameId);
-            enemies.Draw(center, context.GlobalScale, context.Config.AccentColor, questName.Length > 0 || fateName.Length > 0 || hunting, engaged, context.Config);
+            var needed = questName.Length > 0 || fateName.Length > 0 || hunting;
+            var rank = !needed && context.Config.IsGratis && context.Config.UseHuntRankMarkerColors
+                ? huntRanks.Get(agent->CurrentTerritoryId, npc.NameId, npc.BaseId) : HuntRank.None;
+            enemies.Draw(center, context.GlobalScale, context.Config.AccentColor, needed, engaged, context.Config, rank);
             var distance = Vector2.DistanceSquared(center, ImGui.GetMousePos());
             if (distance < nearest) {
                 nearest = distance;

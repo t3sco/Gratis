@@ -75,6 +75,11 @@ public partial class MapDrawingConfig : CharacterConfiguration {
     public Vector4 PartyMemberMarkerColor = Vector4.One;
     public Vector4 EnemyEngagedMarkerColor = new(1f, .38f, .32f, .9f);
     public Vector4 EnemyIdleMarkerColor = new(1, 1, 1, .4f);
+    public bool UseHuntRankMarkerColors = false;
+    public Vector3 HuntRankAMarkerColor = new(.55f, 1f, .4f);
+    public Vector3 HuntRankBMarkerColor = new(.35f, .82f, 1f);
+    public Vector3 HuntRankSMarkerColor = new(.76f, .52f, 1f);
+    public Vector3 HuntRankSSMarkerColor = new(1f, .46f, .73f);
     public bool FlatPlayer = true;
     public bool PlayerInnerHighlight = true;
     public float SoftConeLength = 160;

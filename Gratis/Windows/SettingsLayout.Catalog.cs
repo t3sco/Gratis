@@ -258,6 +258,12 @@ public sealed partial class SettingsLayout {
         Add("PartyMemberMarkerColor", "Party member custom colour", when: c => c.UsePartyMemberMarkerColor);
         Add("EnemyEngagedMarkerColor", "Engaged enemies custom colour", tip: MarkerColors.PriorityTip);
         Add("EnemyIdleMarkerColor", "Idle enemies custom colour", tip: MarkerColors.PriorityTip);
+        Add("UseHuntRankMarkerColors", "Use hunt rank colours",
+            tip: "Colours hunt marks that Enemy markers already show. Quest, FATE and hunting log gold take priority.");
+        Add("HuntRankAMarkerColor", "A rank colour", when: c => c.UseHuntRankMarkerColors);
+        Add("HuntRankBMarkerColor", "B rank colour", when: c => c.UseHuntRankMarkerColors);
+        Add("HuntRankSMarkerColor", "S rank colour", when: c => c.UseHuntRankMarkerColors);
+        Add("HuntRankSSMarkerColor", "SS rank colour", when: c => c.UseHuntRankMarkerColors);
         Group("Markers", "Player");
         Add("ShowPlayerIcon", "Player icon");
         Add("PlayerIconScale", "Player icon size", .1f, 4, "%.2fx", when: c => c.ShowPlayerIcon);

@@ -24,7 +24,7 @@ public sealed class EnemyMarkers {
         && distanceSquared < 22500;
 
     public bool Draw(Vector2 center, float scale, Vector4 accent, bool needed, bool engaged = false,
-        MapDrawingConfig? config = null) {
+        MapDrawingConfig? config = null, HuntRank huntRank = HuntRank.None) {
         if (!Enabled || Shown >= MarkerLimit || !float.IsFinite(center.X) || !float.IsFinite(center.Y))
             return false;
         var list = ImGui.GetWindowDrawList();
@@ -35,7 +35,7 @@ public sealed class EnemyMarkers {
             list.AddCircleFilled(center, 3.5f * scale, ImGui.GetColorU32(gold), 14);
             list.AddCircle(center, 3.5f * scale, ImGui.GetColorU32(new Vector4(.1f, .08f, .04f, .7f)), 14, scale);
         } else {
-            var color = config is null ? new Vector4(1, 1, 1, .4f) : MarkerColors.Enemy(config, needed, engaged);
+            var color = config is null ? new Vector4(1, 1, 1, .4f) : MarkerColors.Enemy(config, needed, engaged, huntRank);
             list.AddCircleFilled(center, 3f * scale, ImGui.GetColorU32(color), 12);
         }
         if (config is { IsGratis: true } && engaged) {
